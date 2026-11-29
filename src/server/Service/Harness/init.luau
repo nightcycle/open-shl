@@ -46,6 +46,12 @@ local AREAS: { Area } = table.freeze({
 		end,
 	},
 	{
+		Name = "Store",
+		Load = function()
+			return require("@self/Command/Store")
+		end,
+	},
+	{
 		Name = "Session",
 		Load = function()
 			return require("@self/Command/Session")

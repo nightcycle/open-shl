@@ -61,6 +61,17 @@ local ENTRIES: { Entry } = {
 			return service
 		end,
 	},
+	-- what an agent left for the data stores to hold is handed over before any save is asked for. it's the one part of
+	-- the harness that can't wait for the end of the list, + like the rest of it no other place has the module
+	{
+		Name = "HarnessStore",
+		IsFeatured = BUILD_CONFIG.HARNESS_ENABLED == true,
+		Load = function(): Service
+			local service = require("@game/ServerScriptService/Server/Service/Harness/Store")
+			assert(not service.IsInitialized, `the harness store service is already initialized`)
+			return service
+		end,
+	},
 	{
 		Name = "LegacyImport",
 		Load = function(): Service
