@@ -31,6 +31,7 @@ local SessionService = require("@game/ServerScriptService/Server/Service/Session
 local SpawnDefinition = require("@game/ServerScriptService/Server/Definition/Spawn")
 local TextFilterUtil = require("@game/ServerScriptService/Server/Util/TextFilter")
 local TransitionDefinition = require("@game/ReplicatedStorage/Shared/Definition/Transition")
+local WardrobeUtil = require("@game/ReplicatedStorage/Shared/Util/CharacterEditor/Wardrobe")
 -- Types
 local AppearanceType = require("@game/ReplicatedStorage/Shared/Type/Character/Identity/Appearance")
 local CharacterType = require("@game/ReplicatedStorage/Shared/Type/Character")
@@ -388,6 +389,20 @@ local function getUnlistedError(character: Character, kept: AccessDefinition.Kep
 	return nil
 end
 
+-- what a character wears that was made for its other identity, as the line it's turned down with: a costume on the
+-- secret identity, clothing on the hero. only a game that holds an identity to its own asks, + a place that has the
+-- two mixed lets through what its editor can dress. whatever the slot held before may stay where it was: the old
+-- game could leave them mixed, what came over from it that way is still its player's
+local function getWardrobeError(character: Character, prior: Character): string?
+	local misworn = WardrobeUtil.getMisworn(character, AccessDefinition.getKept(prior).ItemIds)
+	if not misworn then
+		return nil
+	end
+	local definitionRes = ItemAppearanceDefinition.get(misworn.DefinitionId)
+	local name = if definitionRes.IsOk then definitionRes.Value.Name else nil
+	return `"{name or misworn.DefinitionId}" was made for the other identity`
+end
+
 -- what a character holds that its player doesn't have, as the line they're turned down with. whatever the slot held
 -- before may stay where it was: what a pad dressed it in, what came over from the old game + what was saved before
 -- anything was held back. once it's off it has to be got the way everybody gets it to go back on. nothing is taken
@@ -435,6 +450,10 @@ local function saveCharacter(player: Player, edited: Character): Result<Characte
 		return characterRes
 	end
 	local character = characterRes.Value
+	local wardrobeError = getWardrobeError(character, prior)
+	if wardrobeError then
+		return Result.err(wardrobeError)
+	end
 	local accessError = getAccessError(player, character, prior)
 	if accessError then
 		return Result.err(accessError)
