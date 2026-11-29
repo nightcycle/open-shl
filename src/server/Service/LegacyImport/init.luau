@@ -36,7 +36,7 @@ local isImporter = Type.optional(LegacyImportType.Importer)
 -- another game's is ever required. a game that takes over from nothing has no importer
 local IMPORTER: Importer? = GameDefinition.pick({
 	shl1 = function(): Importer?
-		return nil
+		return require("@self/SHL1")
 	end,
 	shl2 = function(): Importer?
 		return require("@self/SHL2")

@@ -7,7 +7,9 @@ local TableUtil = require("@game/ReplicatedStorage/Packages/TableUtil")
 local AttributeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Attribute")
 local DataService = require("@game/ServerScriptService/Server/Service/Data")
 local FakeDataStoreUtil = require("@game/ServerScriptService/Server/Util/FakeDataStore")
+local LegacyConvert = require("@game/ServerScriptService/Server/Service/LegacyImport/SHL1/Convert")
 local LegacyImportService = require("@game/ServerScriptService/Server/Service/LegacyImport")
+local LegacyStoreDefinition = require("@game/ServerScriptService/Server/Definition/LegacyStore")
 local NetworkService = require("@game/ServerScriptService/Server/Service/Network")
 local ProductDefinition = require("@game/ReplicatedStorage/Shared/Definition/Product")
 local SessionSection = require("@game/ServerScriptService/Server/Service/Session/SHL1")
@@ -26,6 +28,14 @@ local STORE = StoreDefinition.Player
 -- a session takes a player + the server has no way to make one up, so the walk waits for whoever play-tests
 local PLAYER_TIMEOUT = 30
 local SESSION_TIMEOUT = 30
+local LEGACY_STORES = LegacyStoreDefinition.SHL1
+-- what the old place holds of the player in the walk: nothing in its first row, a character in its second. made up
+-- for the spec. the hero has a name, the secret identity none: that one is named after the account
+local HERO_NAME = "Red Comet"
+local LEGACY_ROW_INDEX = 2
+local LEGACY_ROWS = `[null,[[["decal","Head2"],["name",""],["isRP",true],["SkinColor","Nougat"]],`
+	.. `[["decal","Head2"],["Alignment","VILLAIN"],["tool","Katana"],["name","{HERO_NAME}"],["SkinColor","Nougat"]]]]`
+local LEGACY_CREDITS = 120
 -- Variables
 -- References
 -- Private Functions
@@ -109,45 +119,68 @@ local function update(player: Player, fn: (save: PlayerSave) -> PlayerSave?): Pl
 	return saveRes.Value
 end
 
--- every call the fake took was for the store of the game itself: there's no game before it whose stores could be asked
-local function assertOwnStoreOnly(fake: FakeDataStoreService)
+-- the stores of the old place are only ever read, + every one of them once: how often they were asked
+local function countLegacyReads(fake: FakeDataStoreService): number
+	local out = 0
 	for _, call in fake:GetCalls() do
-		assert(call.StoreName == STORE.Name, `"{call.StoreName}" was asked, the game has nothing to import from`)
+		if call.StoreName ~= STORE.Name then
+			assert(call.Method == "GetAsync", `"{call.StoreName}" of the old place was written to`)
+			out += 1
+		end
 	end
+	return out
 end
 
 -- yields. one player, from before their first visit to their second. it's a single walk because the server has a
--- single player to walk it with. the game has no importer yet, so what the walk holds the session to is that a save
--- is never marked as imported along the way: the day the importer is there every save of before is still due
+-- single player to walk it with. what the old place held of them is in their save from the first visit on, + is
+-- never asked for again
 local function walk(destroyCallbacks: { () -> () })
 	local player = awaitPlayer()
-	local key = STORE.GetKey(player.UserId)
+	local userId = player.UserId
+	local key = STORE.GetKey(userId)
 	local fake = FakeDataStoreUtil.new()
+	fake:Plant(LEGACY_STORES.Characters.Name, LEGACY_STORES.Characters.GetKey(userId), LEGACY_ROWS)
+	fake:Plant(LEGACY_STORES.Currency.Name, LEGACY_STORES.Currency.GetKey(userId), LEGACY_CREDITS)
+	fake:Plant(LEGACY_STORES.Group.Name, LEGACY_STORES.Group.GetKey(userId), true)
 
-	-- the first visit: a new save, the way the game starts a player out
+	-- the first visit: a new save, with what the old stores held in place of what it starts out with
 	start(destroyCallbacks, fake)
-	assert(
-		LegacyImportService.IsInitialized and LegacyImportService.Version == 0,
-		`the game has an importer, this spec is out of date`
-	)
 	local session = awaitSession(player)
 	local save = session.Save
-	assert(save.LegacyImportVersion == 0, `a save was marked as imported with no game to import from`)
+	assert(LegacyImportService.IsInitialized, `the legacy import service isn't initialized`)
+	local importVersion = LegacyImportService.Version
+	assert(importVersion >= 1, `the game has no importer, this spec is out of date`)
+	assert(save.LegacyImportVersion == importVersion, `the first save wasn't marked with the import it had`)
 	assert(
 		#save.Characters == ProductDefinition.getCharacterSlotCount({}),
-		`a new player has {#save.Characters} characters`
+		`a player who came over has {#save.Characters} characters`
 	)
-	assert(save.ActiveCharacterId == save.Characters[1].Id, `the first character isn't the active one`)
-	assert(SpecUtil.getIfEqual(save.Balances, ProductDefinition.STARTING_BALANCES), `the starting balances are off`)
-	-- every row the old game saved to is there, with nobody in it yet + nothing to spend
+	-- every row the old place saved to is the slot of its number: the one that held a character has it, the others
+	-- have nobody in them yet
+	local legacyId = LegacyConvert.getId(LEGACY_ROW_INDEX)
 	for index, character in save.Characters do
-		assert(character.Identities.Main.Profile.Name == "", `slot {index} of a new player isn't empty`)
+		local name = character.Identities.Main.Profile.Name
+		if index == LEGACY_ROW_INDEX then
+			assert(character.Id == legacyId and name == HERO_NAME, `the old character didn't make it into its slot`)
+			local secret = character.Identities.Secret
+			assert(
+				secret and secret.Profile.Name == player.Name,
+				`a secret identity without a name isn't its account's`
+			)
+			assert(#character.Powers == 1, `the tool of the old character isn't its power`)
+		else
+			assert(name == "", `slot {index} isn't empty`)
+		end
 	end
-	-- what only this game keeps starts out in a section of its own
+	assert(save.ActiveCharacterId == legacyId, `the character that came over isn't the active one`)
+	assert(SpecUtil.getIfEqual(save.Balances, { Credits = LEGACY_CREDITS, Gems = 0 }), `the old balance is off`)
+	-- what only this game keeps is in a section of its own: nothing is rented, the group was seen + the character
+	-- that's out sat fights out
 	assert(
-		SpecUtil.getIfEqual(save.SHL1, { RentedItemIds = {}, IsGroupPerkGranted = false, IsPeaceful = false }),
-		`a new save doesn't start out with the section of the game`
+		SpecUtil.getIfEqual(save.SHL1, { RentedItemIds = {}, IsGroupPerkGranted = true, IsPeaceful = true }),
+		`the section of the game didn't take what the old place held`
 	)
+	assert(countLegacyReads(fake) == 3, `the old stores were asked {countLegacyReads(fake)} times`)
 	-- a menu of this game shelters, whoever joins is in one before their client can say so. + nobody comes in as a
 	-- hero: that's somebody a player turns into
 	assert(session.ActiveIdentityKey == "Secret" and session.IsInMenu, `the session didn't start out fresh`)
@@ -155,25 +188,24 @@ local function walk(destroyCallbacks: { () -> () })
 		AttributeDefinition.get(player, AttributeDefinition.ActiveCharacterId) == save.ActiveCharacterId,
 		`the player wasn't told their active character`
 	)
-	assertOwnStoreOnly(fake)
 	local held = fake:Peek(STORE.Name, key) :: any
 	assert(type(held) == "table" and type(held.Lock) == "table", `the save of a session isn't locked`)
 
 	-- an update is with the data service by the time it's made
-	local nextCharacterId = save.Characters[2].Id
+	local nextCharacterId = save.Characters[LEGACY_ROW_INDEX + 1].Id
 	update(player, function(t: PlayerSave): PlayerSave?
 		t.ActiveCharacterId = nextCharacterId
 		-- the section is written through the same update as the rest of the save
 		local section = t.SHL1
 		assert(section, `a save of the game has no section`)
-		section.IsPeaceful = true
+		section.IsPeaceful = false
 		table.insert(section.RentedItemIds, "an-item")
 		return t
 	end)
 	save = awaitSession(player).Save
 	assert(save.ActiveCharacterId == nextCharacterId, `the session didn't follow its update`)
 	assert(
-		SpecUtil.getIfEqual(save.SHL1, { RentedItemIds = { "an-item" }, IsGroupPerkGranted = false, IsPeaceful = true }),
+		SpecUtil.getIfEqual(save.SHL1, { RentedItemIds = { "an-item" }, IsGroupPerkGranted = true, IsPeaceful = false }),
 		`the section didn't follow its update`
 	)
 	-- what isn't a section of this game's doesn't get into its save
@@ -188,16 +220,17 @@ local function walk(destroyCallbacks: { () -> () })
 		`the player wasn't told about the update`
 	)
 
-	-- the server closes: the change is written + the save is let go of, still unmarked
+	-- the server closes: the change is written + the save is let go of, marked with the import it had
 	stop(destroyCallbacks)
 	local closed = fake:Peek(STORE.Name, key) :: any
 	assert(closed.Lock == nil, `the save is still locked after the server closed`)
 	assert(closed.Data.ActiveCharacterId == nextCharacterId, `the change wasn't written as the server closed`)
-	assert(closed.Data.SHL1.IsPeaceful == true, `the section wasn't written as the server closed`)
-	assert(closed.Data.LegacyImportVersion == 0, `the save was written as imported`)
+	assert(closed.Data.SHL1.IsPeaceful == false, `the section wasn't written as the server closed`)
+	assert(closed.Data.LegacyImportVersion == importVersion, `the save was written without its import version`)
 
 	-- the second visit: the save comes back the way it was left, but for what ended with the first one: nothing is
-	-- rented any more
+	-- rented any more. the old stores aren't asked again, what they hold by now is never taken
+	fake:Plant(LEGACY_STORES.Currency.Name, LEGACY_STORES.Currency.GetKey(userId), LEGACY_CREDITS * 100)
 	start(destroyCallbacks, fake)
 	session = awaitSession(player)
 	local left = TableUtil.deepCopy(save)
@@ -208,8 +241,7 @@ local function walk(destroyCallbacks: { () -> () })
 		AttributeDefinition.get(player, AttributeDefinition.RentedIds) == "",
 		`the player is told of something rented on a visit that rented nothing`
 	)
-	assert(session.Save.LegacyImportVersion == 0, `the second visit marked the save as imported`)
-	assertOwnStoreOnly(fake)
+	assert(countLegacyReads(fake) == 3, `the second visit asked the old stores again`)
 end
 -- Class
 return {
@@ -222,8 +254,8 @@ return {
 		end
 	end),
 
-	-- the game has no importer yet, its section is what one hands a patch to the day it's there. it takes no player +
-	-- no service: a save + a patch go in, the save comes out
+	-- the section is what the importer of the game hands its patch to. it takes no player + no service: a save + a
+	-- patch go in, the save comes out
 	Section = SpecUtil.newScenario(function()
 		local fresh = STORE.Default()
 		local other = STORE.Default()
