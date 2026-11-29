@@ -73,7 +73,7 @@ local function report(tally: Report)
 	end
 	table.sort(codes)
 	for _, code in codes do
-		warn(`legacy import left out "{code}" x{tally.Skips[code]}`)
+		warn(`legacy import left out {code} x{tally.Skips[code]}`)
 	end
 end
 
