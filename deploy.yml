@@ -19,8 +19,8 @@
 # the harness an agent drives a place through in studio is never built here: HARNESS_ENABLED is off for every place
 # of this file whatever its `env` says, which leaves its modules out as well
 #
-# the suit glitch of the old shl2 (either identity in the items of the other) is off everywhere: a place of shl2 that
-# wants it back has SUIT_GLITCH_ENABLED: true in its `env`
+# the suit glitch of the old shl2 (either identity in the items of the other) is on in every place of shl2 + off in the
+# other games: a place of shl2 that wants it gone has SUIT_GLITCH_ENABLED: false in its `env`
 universes:
   shl2:
     universe_id: 197125125
