@@ -42,7 +42,8 @@ local ALLOWANCE: Allowance = table.freeze({
 	Amount = 50,
 	Interval = 300,
 })
--- the price text is what a card shows until the live price is known, the old place never wrote down what a pass cost
+-- the price text is what a card shows until the live price is known. the old place wrote down what a lot of credits
+-- cost + never what a pass did: those three are what its listing asked on the day its importer was written
 local DEFINITIONS: { ProductDefinition } = {
 	{
 		Id = "credits_500",
@@ -98,7 +99,7 @@ local DEFINITIONS: { ProductDefinition } = {
 		Name = "Double Save Slots",
 		Grant = { Type = "Entitlement", Key = "ExtraCharacterSlots" },
 		LegacyId = LEGACY_GAMEPASS_IDS.EXTRA_CHARACTER_SLOTS,
-		LegacyPriceText = "",
+		LegacyPriceText = "300 R$",
 	},
 	{
 		Id = "gamepasses_extra-powers",
@@ -106,7 +107,7 @@ local DEFINITIONS: { ProductDefinition } = {
 		Name = "Extra Power Slots",
 		Grant = { Type = "Entitlement", Key = "ExtraPowers" },
 		LegacyId = LEGACY_GAMEPASS_IDS.EXTRA_POWERS,
-		LegacyPriceText = "",
+		LegacyPriceText = "450 R$",
 	},
 	{
 		Id = "gamepasses_advanced-roleplay",
@@ -114,7 +115,7 @@ local DEFINITIONS: { ProductDefinition } = {
 		Name = "Adv. Roleplay Tools",
 		Grant = { Type = "Entitlement", Key = "AdvancedRoleplay" },
 		LegacyId = LEGACY_GAMEPASS_IDS.ADVANCED_ROLEPLAY,
-		LegacyPriceText = "",
+		LegacyPriceText = "200 R$",
 	},
 }
 -- nobody is handed anything for coming back, so there's no daily reward
