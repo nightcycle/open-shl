@@ -83,6 +83,8 @@ Module.list = function(context: Context): { Command }
 					-- the section a save of this game has, nil in the game whose fields sit on the save itself
 					Section = save.SHL1 or save.SHL3,
 					Version = save.Version,
+					-- the pass of the importer the save had, 0 for none
+					LegacyImportVersion = save.LegacyImportVersion,
 					Game = save.Game,
 					Save = if args.IsWhole then save else nil,
 				})
