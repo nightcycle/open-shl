@@ -348,6 +348,8 @@ return {
 	Row = SpecUtil.newScenario(function()
 		local character, report = convertRow(newSecret(), newHero())
 		assert(not getIfAny(report.Skips), `something of a whole row was left out`)
+		-- one character, + a color that glows on each of its two pieces of the suit
+		assert(report.Shapes[SHAPE.Character] == 1 and report.Shapes[SHAPE.Glow] == 2, `the row was counted wrong`)
 		assert(character.Id == Convert.getId(1) and Convert.getIfConverted(character), `the id is "{character.Id}"`)
 		local hero, secret = character.Identities.Main, getSecret(character)
 		assert(hero.Profile.Name == "Red Comet" and secret.Profile.Name == "Sam Doe", `the names are off`)
@@ -410,6 +412,7 @@ return {
 		assert(patch.ActiveCharacterId == Convert.getId(2), `"{patch.ActiveCharacterId}" is out`)
 		-- whether a player sits fights out was each character's to say, here it's whoever is out
 		assert(patch.SHL1 and patch.SHL1.IsPeaceful == true, `the first of them fights`)
+		assert(report.Shapes[SHAPE.Peaceful] == 1, `it wasn't counted`)
 		assert(report.Shapes[SHAPE.Row] == 2 and report.Shapes[SHAPE.RowEmpty] == 3, `the rows were counted wrong`)
 
 		patch, report = convert(`\{"3":{encode(row)}\}`, nil, nil)
@@ -427,11 +430,22 @@ return {
 			newPiece("Cyborg", "Chest", { "Bright red", "Black", "White" }),
 			-- eleven, the first of them a null
 			newPiece("Cyborg", "Arm1", { "Bright red", "Black", "White" }, list(NULL, "true")),
+			-- two colors the record hasn't, + one the piece has no part for
+			newPiece("Cyborg", "Leg1", { "Bright red" }),
+			newPiece("Hair3", "Hair", { "Bright red" }, nil, "Black"),
+			-- the clothes of the account the day it was saved: they aren't the character's here
+			{ "shirt", "http://www.roblox.com/asset/?id=1" },
+			{ "pants", "none" },
 			{ "name", "Red Comet" },
 			{ "SkinColor", "Nougat" },
 		}
 		local character, report = convertRow(newSecret(), hero)
 		assert(not getIfAny(report.Skips), `a short record was left out`)
+		assert(
+			report.Shapes[SHAPE.ChannelUnsaved] == 2 and report.Shapes[SHAPE.ChannelUnlisted] == 1,
+			`the colors that aren't there were counted wrong`
+		)
+		assert(report.Shapes[SHAPE.Clothes] == 1, `the clothes weren't counted`)
 		local torso = find(character.Identities.Main, ITEM_IDS.CyborgTorso)
 		local arm = find(character.Identities.Main, ITEM_IDS.CyborgLeftArm)
 		assert(torso and arm, `a piece is missing`)
