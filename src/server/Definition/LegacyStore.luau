@@ -88,4 +88,16 @@ Module.SHL3 = table.freeze({
 	Codes = StoreDefinition.newReadOnly("Codes", tostring, Type.any) :: ReadOnlyStore<unknown>,
 })
 
+-- the stores of the first superhero life that are brought over, each kept one value per user under the same key as
+-- the ones above. nothing about a value is turned down here: one that is would be on every visit, + its player with
+-- it. what a value holds is made sense of piece by piece, see Service/LegacyImport/SHL1. its other stores are named
+-- nowhere: who was banned + kicked, what was refunded, + what a build that was once published over it left behind
+Module.SHL1 = table.freeze({
+	-- json: the five rows of the save list, a row is the records of the secret identity + those of the hero
+	Characters = StoreDefinition.newReadOnly("CharacterSavings", getKey, Type.any) :: ReadOnlyStore<unknown>,
+	Currency = StoreDefinition.newReadOnly("Currency", getKey, Type.any) :: ReadOnlyStore<unknown>,
+	-- true for whoever was seen in the group of the place once
+	Group = StoreDefinition.newReadOnly("Group", getKey, Type.any) :: ReadOnlyStore<unknown>,
+})
+
 return Module
