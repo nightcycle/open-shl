@@ -596,7 +596,9 @@ local function convertFinalIdentity(identity: Identity): Result<IdentityType.Ide
 	})
 end
 
--- the two identities sit next to each other in a starter suit + in a slot, a slot has its id in front of them
+-- the two identities sit next to each other in a starter suit + in a slot, a slot has its id in front of them. an
+-- item stays on the identity it was stored on, whoever it was made for: the old game could leave a costume on the
+-- secret identity + clothing on the hero (its suit glitch), what a slot came to hold that way is still its player's
 local function convertCharacter(values: { unknown }, path: string, start: number): Result<Character, string>
 	local secret = convertIdentity(values[start], `{path}[{start}]`)
 	if secret.IsErr then

@@ -203,6 +203,63 @@ return {
 		assert(missingRes.IsErr, `an artifact the game doesn't have was put on`)
 	end),
 
+	-- the suit glitch: the old game could leave a costume on the secret identity + clothing on the hero. a slot comes
+	-- over the way it was stored, each piece on the identity that had it, whatever the place is built to let be mixed
+	Glitched = SpecUtil.newScenario(function()
+		local suit = read(StarterSuits, "Suit1")
+		-- an identity is its shared values, its texts + its skin, every entry past those is an item. a copy of the
+		-- first one of a group as it was stored + the item it stands for
+		local function take(identity: { any }, group: string): (unknown, string)
+			for index = 4, #identity do
+				local outfitRes = LegacyDataMigration.convertOutfit({ identity[index] })
+				local item = if outfitRes.IsOk then outfitRes.Value.Items[1] else nil
+				local indexRes = if item then ItemAppearanceDefinition.getIndex(item.Name) else nil
+				if item and indexRes and indexRes.IsOk and indexRes.Value.Group == group then
+					return TableUtil.deepCopy(identity[index]), item.Name
+				end
+			end
+			error(`the first starter suit wears no "{group}"`)
+		end
+		local function getIfWorn(character: Character, identityKey: string, id: string): boolean
+			local identity = character.Identities[identityKey]
+			assert(identity, `the character has no "{identityKey}"`)
+			for _, item in identity.Appearance.Items do
+				if item.DefinitionId == id then
+					return true
+				end
+			end
+			return false
+		end
+		local plain = readCharacter(1)
+		local plainSecret = plain.Identities.Secret
+		assert(plainSecret, `the character has no secret identity`)
+		local clothing, clothingId = take(suit[1], "clothing")
+		local costume, costumeId = take(suit[2], "costume")
+		assert(not getIfWorn(plain, "Secret", costumeId), `the secret identity of the suit wears a costume as it is`)
+		assert(not getIfWorn(plain, "Main", clothingId), `the hero of the suit wears clothing as it is`)
+		table.insert(suit[1], costume)
+		table.insert(suit[2], clothing)
+
+		local characters, problems = LegacyDataMigration.toCharacters({ { "slot-a", suit[1], suit[2] } :: { unknown } })
+		assert(#characters == 1 and #problems == 0, `a glitched slot was left out: {problems[1]}`)
+		local glitched = characters[1]
+		local secret = glitched.Identities.Secret
+		assert(secret, `the glitched character has no secret identity`)
+		assert(getIfWorn(glitched, "Secret", costumeId), `the secret identity lost the costume it was stored in`)
+		assert(getIfWorn(glitched, "Main", clothingId), `the hero lost the clothing it was stored in`)
+		-- nothing else of either went anywhere
+		assert(
+			#glitched.Identities.Main.Appearance.Items == #plain.Identities.Main.Appearance.Items + 1,
+			`the hero came over with another count of items`
+		)
+		assert(
+			#secret.Appearance.Items == #plainSecret.Appearance.Items + 1,
+			`the secret identity came over with another count of items`
+		)
+		local isValid, msg = CharacterType.Character(glitched)
+		assert(isValid, `a glitched character isn't a character: {msg}`)
+	end),
+
 	-- the old game kept the furniture + the themes a player bought in one list + didn't ask if a piece was owned
 	Base = SpecUtil.newScenario(function()
 		local furniture, otherFurniture = FurnitureDefinition.list()[1], FurnitureDefinition.list()[2]
