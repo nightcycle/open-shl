@@ -72,4 +72,20 @@ Module.decodeList = function(json: string): Result<{ [number]: unknown }, string
 	return Result.ok(list :: { [number]: unknown })
 end
 
+-- the stores of the place superhero life 3 takes over from, each kept one value per user under the bare id. its
+-- scripts stored whatever a client handed them, so nothing about a value is turned down here: one that is would be
+-- on every visit, + its player with it. what a value holds is made sense of piece by piece, see
+-- Service/LegacyImport/SHL3
+Module.SHL3 = table.freeze({
+	-- json: every slot of the player, a slot is 19 values in an order of its own
+	Characters = StoreDefinition.newReadOnly("SuitData5", tostring, Type.any) :: ReadOnlyStore<unknown>,
+	-- json: the name + the shelf of everything the player had, what everybody starts out with among it
+	Assets = StoreDefinition.newReadOnly("AssetData1", tostring, Type.any) :: ReadOnlyStore<unknown>,
+	Credits = StoreDefinition.newReadOnly("Credits1", tostring, Type.any) :: ReadOnlyStore<unknown>,
+	-- the kind of flat that was bought, by the name of its room
+	Apartment = StoreDefinition.newReadOnly("Apartments", tostring, Type.any) :: ReadOnlyStore<unknown>,
+	-- the word of every code that was paid out
+	Codes = StoreDefinition.newReadOnly("Codes", tostring, Type.any) :: ReadOnlyStore<unknown>,
+})
+
 return Module
