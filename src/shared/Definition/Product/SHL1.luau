@@ -29,6 +29,16 @@ local LEGACY_PASS_ASSET_IDS = table.freeze({
 	SUITS_OLD_1 = 243650331,
 	SUITS_OLD_2 = 243923177,
 })
+-- the game pass each of those assets was turned into the day passes got ids of their own, off the public list of
+-- the old place's passes: each goes by what it opens + its picture was uploaded right ahead of its asset. the two
+-- older suits became passes as well (487708 + 489575), those are still only asked about as the assets they were
+local LEGACY_PASS_IDS = table.freeze({
+	MASKS = 584713,
+	HAIR = 577738,
+	FACES = 595835,
+	POWERS = 577156,
+	SUITS = 823752,
+})
 -- the group of its old place, whoever was seen in it once has three emblems more for good
 local LEGACY_GROUP_ID = 2610137
 -- every currency goes by a name, nothing here hands out or shows a gem
@@ -101,14 +111,15 @@ local DEFINITIONS: { ProductDefinition } = {
 		LegacyPriceText = "1000 R$",
 	},
 	-- the five passes of the old place, each the asset it was before there were game passes. what one opens is held
-	-- back from whoever doesn't own it, so each is asked about as a player joins. the old place never wrote down
-	-- what a pass cost
+	-- back from whoever doesn't own it, so each is asked about as a player joins: as the pass it is by now + as the
+	-- asset it was. the old place never wrote down what a pass cost, + none of them is on sale to read it off
 	{
 		Id = "gamepasses_masks",
 		Tab = "Gamepasses",
 		Name = "Masks",
 		Grant = { Type = "Entitlement", Key = "PremiumMasks" },
 		LegacyId = LEGACY_PASS_ASSET_IDS.MASKS,
+		PassId = LEGACY_PASS_IDS.MASKS,
 		LegacyPriceText = "",
 		IsAsset = true,
 	},
@@ -118,6 +129,7 @@ local DEFINITIONS: { ProductDefinition } = {
 		Name = "Hair",
 		Grant = { Type = "Entitlement", Key = "PremiumHair" },
 		LegacyId = LEGACY_PASS_ASSET_IDS.HAIR,
+		PassId = LEGACY_PASS_IDS.HAIR,
 		LegacyPriceText = "",
 		IsAsset = true,
 	},
@@ -127,6 +139,7 @@ local DEFINITIONS: { ProductDefinition } = {
 		Name = "Faces",
 		Grant = { Type = "Entitlement", Key = "PremiumFaces" },
 		LegacyId = LEGACY_PASS_ASSET_IDS.FACES,
+		PassId = LEGACY_PASS_IDS.FACES,
 		LegacyPriceText = "",
 		IsAsset = true,
 	},
@@ -137,6 +150,7 @@ local DEFINITIONS: { ProductDefinition } = {
 		Name = "Abilities",
 		Grant = { Type = "Entitlement", Key = "PremiumPowers" },
 		LegacyId = LEGACY_PASS_ASSET_IDS.POWERS,
+		PassId = LEGACY_PASS_IDS.POWERS,
 		LegacyPriceText = "",
 		IsAsset = true,
 	},
@@ -146,6 +160,7 @@ local DEFINITIONS: { ProductDefinition } = {
 		Name = "Suits",
 		Grant = { Type = "Entitlement", Key = "PremiumSuits" },
 		LegacyId = LEGACY_PASS_ASSET_IDS.SUITS,
+		PassId = LEGACY_PASS_IDS.SUITS,
 		OtherLegacyIds = { LEGACY_PASS_ASSET_IDS.SUITS_OLD_1, LEGACY_PASS_ASSET_IDS.SUITS_OLD_2 },
 		LegacyPriceText = "",
 		IsAsset = true,
