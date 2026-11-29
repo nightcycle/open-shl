@@ -16,8 +16,9 @@ type SessionSection = SessionSectionType.SessionSection
 -- References
 -- Private Functions
 -- whatever the patch holds takes the place of what the save holds, in what every game keeps + in the section of this
--- one. the game has no importer yet: the one that's written for it finds saves that were played before it, what of
--- theirs it may write over is settled here along with it
+-- one. the importer is at its first version, the save it meets is one its player has done nothing in yet: the slots
+-- they kept in the old place go where the ones a new player is dealt were. a later version of it meets saves that
+-- were played on since, what of those it may write over is settled here along with it
 local function import(save: PlayerSave, patch: SavePatch)
 	save.Characters = patch.Characters or save.Characters
 	save.ActiveCharacterId = patch.ActiveCharacterId or save.ActiveCharacterId

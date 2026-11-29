@@ -42,7 +42,7 @@ local IMPORTER: Importer? = GameDefinition.pick({
 		return require("@self/SHL2")
 	end,
 	shl3 = function(): Importer?
-		return nil
+		return require("@self/SHL3")
 	end,
 })
 assert(isImporter(IMPORTER))
