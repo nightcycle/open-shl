@@ -42,7 +42,7 @@ return game:GetService("HttpService"):JSONEncode(answer)
 
 ## Server commands
 
-`game.get`, `session.get`, `avatar.get`, `character.select`, `character.swap`, `character.powers`, `economy.grant`, `combat.hit`, `status.cover`, `status.freeze`, `status.burn`, `puppet.spawn`, `puppet.list`, `puppet.set`, `puppet.remove`, `remote.list`, `remote.invoke`, `event.read`, `event.wait`; shl3 adds `prop.get`, `prop.give`, `prop.take`, `team.get`, `team.set`, `jail.get`, `jail.release`, `npc.raise`, `npc.list`, `npc.clear`, `crime.get`, `crime.hit`, `crime.alert`; shl1 adds `playermode.get`, `playermode.set`. A `Player` / `Body` argument may be left out while one player is in. A body is the name of a player, of a puppet, or of a walker as `npc.list` names it (`walker-<n>`).
+`game.get`, `session.get`, `store.get`, `store.calls`, `store.release`, `avatar.get`, `character.select`, `character.swap`, `character.powers`, `economy.grant`, `combat.hit`, `status.cover`, `status.freeze`, `status.burn`, `puppet.spawn`, `puppet.list`, `puppet.set`, `puppet.remove`, `remote.list`, `remote.invoke`, `event.read`, `event.wait`; shl3 adds `prop.get`, `prop.give`, `prop.take`, `team.get`, `team.set`, `jail.get`, `jail.release`, `npc.raise`, `npc.list`, `npc.clear`, `crime.get`, `crime.hit`, `crime.alert`; shl1 adds `playermode.get`, `playermode.set`. A `Player` / `Body` argument may be left out while one player is in. A body is the name of a player, of a puppet, or of a walker as `npc.list` names it (`walker-<n>`).
 
 ## Client commands
 
@@ -51,6 +51,8 @@ In shl1 also `acrobatics.get`, `acrobatics.play { MoveId }`, `acrobatics.fix`. I
 In shl3 also `environment.get`, `environment.grade { Grade }`, `environment.override { Override }`, `environment.clear`.
 
 ## Recipes
+
+A save that was there before the play (Edit, then Server): an unpublished place keeps its saves in memory. Before Play, leave a StringValue `ServerStorage.HarnessStore` whose value is the JSON `{ "<data store name>": { "<key>": <value> } }` (the stores of the old place, made-up values only): the data service starts on it (`[harness] store ok (N keys planted)`), the first join imports it. `store.calls` lists every call the stores were asked, `store.get` what they hold; `store.release`, then `store.get`, then that answer as the next play's `HarnessStore` is a rejoin on a stand-in store, not a real DataStore. In a published place the three answer an error.
 
 Into play with no mouse (Client): `harness:Invoke("boot.play", { Timeout = 40 })` walks every boot phase of the game and its character select through the real request; the answer says where it ended and which steps it took.
 

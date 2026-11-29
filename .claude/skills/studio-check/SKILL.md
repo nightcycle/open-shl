@@ -148,7 +148,8 @@ Server:
 | command | what it does |
 | --- | --- |
 | `game.get` | game, mode, BUILD_CONFIG, features, the services started (in order), players, puppets, server time |
-| `session.get` | a player's session: active slot + identity, every slot, balances, entitlements, quest, the game's own save section; `IsWhole = true` for the whole save |
+| `session.get` | a player's session: active slot + identity, every slot, balances, entitlements, quest, the game's own save section, `LegacyImportVersion`; `IsWhole = true` for the whole save |
+| `store.get`, `store.calls`, `store.release` | the stand-in data stores of an unpublished place (below): what they hold by store + key (`Store` for one of them), every call they were asked in order, and the write that lets go of a player's save the way their leaving does |
 | `avatar.get` | an avatar's or a puppet's state: every character attribute, fighting + seconds left, humanoid, tools in hand / Backpack, team, in-menu, held, costume |
 | `character.select`, `character.swap`, `character.powers` | another slot / the other identity / a slot saved with other powers in it (`PowerIds`, the save's own check may turn one down: `"Lightning" isn't owned`), each through the handler the real remote lands in |
 | `economy.grant` | currency through `EconomyService:Grant` |
@@ -199,6 +200,36 @@ what it did: `["the session is in", "finished ModeSelect", "finished Intro", "se
 `shell.press` answers with the shell's state a beat later, `Mounted` included, so one call both presses and shows
 what the app drew. It answers an error for a button this game's hud does not have. A press the shell itself turns
 down leaves the state as it was: `Characters` while the avatar is in a fight or down, `Build` outside a residence.
+
+### A save that was there before the play (a legacy import, a rejoin)
+
+An unpublished place keeps its saves in memory, so a play never meets a player of the old place or one who comes
+back. The harness hands the data service a stand-in of its own before any save is asked for, filled with what you
+left in the place in Edit mode: a StringValue `ServerStorage.HarnessStore` whose value is JSON,
+`{ "<data store name>": { "<key>": <value> } }`. Console line: `[harness] store ok (N keys planted)`.
+
+```lua
+-- Edit, before Play. the stores + keys of the old place are in src/server/Definition/LegacyStore.luau; a value is
+-- MADE UP, never a player's. the play-tester's id is StudioService's, don't print it
+local userId = game:GetService("StudioService"):GetUserId()
+local plant = Instance.new("StringValue")
+plant.Name = "HarnessStore"
+plant.Value = game:GetService("HttpService"):JSONEncode({ Credits1 = { [tostring(userId)] = 1870 } })
+plant.Parent = game:GetService("ServerStorage")
+```
+
+- Play: the first join imports it. `session.get` shows what came of it (`LegacyImportVersion`, the slots, the
+  balances), `store.calls` the reads it took (a `GetAsync` per legacy store, never an `UpdateAsync` on one), the
+  console the `legacy import left out <code> x<n>` lines.
+- A second join: `store.release` (the save is written + unlocked, as it is when the player leaves; nothing of theirs
+  is saved after it), `store.get`, stop the play, put that answer back as the value of `ServerStorage.HarnessStore`
+  (change a legacy value on the way to see it isn't read again), Play. The new server starts on what the last one
+  left: `store.calls` has no read of a legacy store. That's a rejoin as far as the game can tell; it is NOT a real
+  DataStore, say so.
+- A published place has real data stores: there the harness plants nothing and all three commands answer an error.
+- What `session.get` answers is plain data: a character's colors are hex strings and its materials names. Turn
+  them back (`Color3.fromHex`, `Enum.Material[name]`) before handing a character to `remote.invoke` `SaveCharacter`,
+  or the remote's own validator answers `invalid request`.
 
 ### A fight between two bodies
 
