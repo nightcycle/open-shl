@@ -6,12 +6,13 @@ local Type = require("@game/ReplicatedStorage/Packages/Type")
 local TypeUnionLib = require("@game/ReplicatedStorage/Packages/TypeUnionLib")
 local Result = TypeUnionLib.Result
 -- Modules
-local LegacyDataMigration = require("@game/ServerScriptService/Server/Util/LegacyDataMigration")
 local StoreDefinition = require("@game/ServerScriptService/Server/Definition/Store")
 -- Types
 type Result<V, E> = TypeUnionLib.Result<V, E>
 type ReadOnlyStore<V> = StoreDefinition.ReadOnlyStore<V>
-type WornArtifact = LegacyDataMigration.WornArtifact
+-- { name, hair, masks, hoods, mouth covers }: what the converter of that game goes by. it's spelt out here so the
+-- stores of one game never pull in what makes sense of another's
+type WornArtifact = { string | boolean }
 -- Constants
 local isWornArtifact = Type.strictArray(Type.string, Type.boolean, Type.boolean, Type.boolean, Type.boolean)
 -- json has null where a list had a hole, so a list that's read back can skip an index
