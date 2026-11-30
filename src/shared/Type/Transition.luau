@@ -61,7 +61,7 @@ Types.EffectDefinition = Type.union(
 export type TransformationDefinition = {
 	Style: PseudoEnum.TransformationStyle,
 	Name: string,
-	AnimationId: string,
+	AnimationId: string?, -- left out, nothing is played: the swap is timed as if one started
 	AnimationLength: number,
 	SwapDelay: number, -- seconds after the animation starts that the server changes the identity
 	LockDuration: number, -- seconds after the animation starts that another swap can begin
@@ -71,7 +71,7 @@ export type TransformationDefinition = {
 Types.TransformationDefinition = Type.strictInterface({
 	Style = Type.literal(table.unpack(PseudoEnum.getEnumItems("TransformationStyle"))),
 	Name = Type.string,
-	AnimationId = Type.string,
+	AnimationId = Type.optional(Type.string),
 	AnimationLength = Type.number,
 	SwapDelay = Type.number,
 	LockDuration = Type.number,
@@ -82,7 +82,9 @@ Types.TransformationDefinition = Type.strictInterface({
 export type DeathDefinition = {
 	Style: PseudoEnum.DeathStyle,
 	Name: string,
-	AnimationId: string,
+	AnimationId: string?, -- left out, nothing is played
+	-- what becomes of the body beside that. limp, it hangs loose from its joints. left out, it's held as it is
+	Motion: "Limp"?,
 	AnimationLength: number,
 	RespawnDelay: number, -- seconds after the animation starts that the server moves the character to a spawn
 	FreezeDuration: number, -- seconds the character can't walk or jump for
@@ -90,10 +92,24 @@ export type DeathDefinition = {
 Types.DeathDefinition = Type.strictInterface({
 	Style = Type.literal(table.unpack(PseudoEnum.getEnumItems("DeathStyle"))),
 	Name = Type.string,
-	AnimationId = Type.string,
+	AnimationId = Type.optional(Type.string),
+	Motion = Type.optional(Type.literal("Limp")),
 	AnimationLength = Type.number,
 	RespawnDelay = Type.number,
 	FreezeDuration = Type.number,
+})
+
+-- what a game's characters swap + die by. a style it has no row for is one its editor has no page to pick
+export type TransitionCatalogue = {
+	Transformations: { [PseudoEnum.TransformationStyle]: TransformationDefinition },
+	Deaths: { [PseudoEnum.DeathStyle]: DeathDefinition },
+}
+Types.TransitionCatalogue = Type.strictInterface({
+	Transformations = Type.map(
+		Type.literal(table.unpack(PseudoEnum.getEnumItems("TransformationStyle"))),
+		Types.TransformationDefinition
+	),
+	Deaths = Type.map(Type.literal(table.unpack(PseudoEnum.getEnumItems("DeathStyle"))), Types.DeathDefinition),
 })
 
 return Types

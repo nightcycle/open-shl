@@ -7,11 +7,12 @@ local Result = TypeUnionLib.Result
 local CharacterEditorDefinition = require("@game/ReplicatedStorage/Shared/Definition/CharacterEditor")
 local FreezeUtil = require("@game/ReplicatedStorage/Shared/Util/Freeze")
 local ItemAppearanceDefinition = require("@game/ReplicatedStorage/Shared/Definition/Appearance/Item")
-local ItemConstructor = require("@game/ReplicatedStorage/Shared/Constructor/Character/Identity/Appearance/Item")
 local PageUtil = require("@game/ReplicatedStorage/Shared/Util/CharacterEditor/Page")
+local ShareUtil = require("@game/ReplicatedStorage/Shared/Util/CharacterEditor/Share")
 local StateUtil = require("@game/ReplicatedStorage/Shared/Util/CharacterEditor/State")
 local TextureGroupConstructor =
 	require("@game/ReplicatedStorage/Shared/Constructor/Character/Identity/Appearance/Item/TextureGroup")
+local WornUtil = require("@game/ReplicatedStorage/Shared/Util/CharacterEditor/Worn")
 -- Types
 type Result<V, E> = TypeUnionLib.Result<V, E>
 local AppearanceType = require("@game/ReplicatedStorage/Shared/Type/Character/Identity/Appearance")
@@ -27,6 +28,8 @@ type TextureGroup = AppearanceType.TextureGroup
 type TextureGroupKey = AppearanceType.TextureGroupKey
 -- Constants
 local DETAIL_TEXTURE_GROUP_KEY: TextureGroupKey = CharacterEditorDefinition.DETAIL_TEXTURE_GROUP_KEY :: TextureGroupKey
+-- false in a game where an item starts out the way it was made, whatever it takes the place of
+local IS_LOOK_KEPT = CharacterEditorDefinition.IS_LOOK_KEPT
 -- the detail group of a mask is its lenses, on anything else it's the edges
 local LENS_ITEM_TAG: AppearanceType.ItemDefinitionTag = "Mask"
 local IDENTITY_NAMES: { [IdentityKey]: string } = table.freeze({
@@ -37,7 +40,107 @@ local IDENTITY_NAMES: { [IdentityKey]: string } = table.freeze({
 -- References
 -- Private Functions
 local function getIfSameTextureGroup(a: TextureGroup, b: TextureGroup): boolean
-	return a.Color == b.Color and a.Material == b.Material and a.Transparency == b.Transparency
+	return a.Color == b.Color
+		and a.Material == b.Material
+		and a.Transparency == b.Transparency
+		and a.Pattern == b.Pattern
+end
+
+local function getIfStacking(state: EditorState, definitionId: string): boolean
+	local pathOpt = CharacterEditorDefinition.getItemPath(definitionId)
+	local page = if pathOpt.IsSome then PageUtil.get(pathOpt.Value) else nil
+	if not page or page.Type ~= "Item" then
+		return false
+	end
+	return page.WearRule == "Multi" or (page.WearRule == "MultiHair" and state.Entitlements.HasMultiHair)
+end
+
+-- the first of what's worn that the item would take the place of, nothing in a category that stacks
+local function findReplaced(state: EditorState, definitionId: string): Item?
+	local indexRes = ItemAppearanceDefinition.getIndex(definitionId)
+	if indexRes.IsErr or getIfStacking(state, definitionId) then
+		return nil
+	end
+	for _, item in StateUtil.getIdentity(state).Appearance.Items do
+		local wornIndexRes = ItemAppearanceDefinition.getIndex(item.DefinitionId)
+		if
+			item.DefinitionId ~= definitionId
+			and wornIndexRes.IsOk
+			and wornIndexRes.Value.Group == indexRes.Value.Group
+			and wornIndexRes.Value.Category == indexRes.Value.Category
+		then
+			return item
+		end
+	end
+	return nil
+end
+
+-- the look that was picked for one item on the item that comes after it: of every group both have, what was changed
+-- about it goes along + what was left the way the old one was made is the way the new one is made
+local function carry(item: Item, itemDef: ItemDefinition, previousItem: Item): Item
+	return FreezeUtil.delta(item, function(t: Item): Item
+		for _, key: TextureGroupKey in itemDef.TextureGroups do
+			local previousGroup = previousItem.TextureGroups[key]
+			if not previousGroup then
+				continue
+			end
+			local previousDefaultRes = ItemAppearanceDefinition.getDefaultTextureGroup(previousItem.DefinitionId, key)
+			local defaultRes = ItemAppearanceDefinition.getDefaultTextureGroup(item.DefinitionId, key)
+			if previousDefaultRes.IsErr or defaultRes.IsErr then
+				continue
+			end
+			local previousDefault, default = previousDefaultRes.Value, defaultRes.Value
+			local group = TextureGroupConstructor.new(
+				if previousGroup.Color == previousDefault.Color then default.Color else previousGroup.Color,
+				if previousGroup.Material == previousDefault.Material then default.Material else previousGroup.Material,
+				if previousGroup.Transparency == previousDefault.Transparency
+					then default.Transparency
+					else previousGroup.Transparency
+			)
+			-- no item is made with a pattern, one that's on was picked
+			local pattern = previousGroup.Pattern
+			if pattern ~= nil then
+				group = FreezeUtil.delta(group, function(patterned: TextureGroup): TextureGroup
+					patterned.Pattern = pattern
+					return patterned
+				end)
+			end
+			if not getIfSameTextureGroup(group, default) then
+				t.TextureGroups[key] = group
+			end
+		end
+		return t
+	end)
+end
+
+-- an item nobody wore yet: the way it was made, or the way the game has what's worn already start it out. where a
+-- game keeps a look it comes in the one of what it's about to take the place of. a beard comes in the color of the
+-- hair it's about to be worn with, where that's what a beard goes by
+local function newItem(state: EditorState, definitionId: string): Item
+	local appearance = StateUtil.getIdentity(state).Appearance
+	local item = WornUtil.newItem(appearance, definitionId)
+	local replacedItem = if IS_LOOK_KEPT then findReplaced(state, definitionId) else nil
+	local itemDefRes = ItemAppearanceDefinition.get(definitionId)
+	if replacedItem and itemDefRes.IsOk then
+		item = carry(item, itemDefRes.Value, replacedItem)
+	end
+	return ShareUtil.tint(appearance.Items, item)
+end
+
+-- what goes on in the place of an item that's taken off, where its page names something: what it was worn on is never
+-- left bare. it comes in what was picked for the groups both have
+local function newStandIn(state: EditorState, item: Item): Item?
+	local pathOpt = CharacterEditorDefinition.getItemPath(item.DefinitionId)
+	local page = if pathOpt.IsSome then PageUtil.get(pathOpt.Value) else nil
+	local standInId = if page and page.Type == "Item" then page.StandInId else nil
+	if not standInId then
+		return nil
+	end
+	local itemDefRes = ItemAppearanceDefinition.get(standInId)
+	if itemDefRes.IsErr then
+		return nil
+	end
+	return carry(WornUtil.newItem(StateUtil.getIdentity(state).Appearance, standInId), itemDefRes.Value, item)
 end
 
 -- the worn item when it's worn, the one that's tried on otherwise
@@ -61,7 +164,7 @@ local function edit(state: EditorState, definitionId: string, fn: (item: Item) -
 	local pendingItem = state.PendingItem
 	local triedItem: Item = if pendingItem and pendingItem.DefinitionId == definitionId
 		then pendingItem
-		else ItemConstructor.new(definitionId)
+		else newItem(state, definitionId)
 	local editedItem = FreezeUtil.delta(triedItem, function(t: Item): Item
 		fn(t)
 		return t
@@ -69,15 +172,6 @@ local function edit(state: EditorState, definitionId: string, fn: (item: Item) -
 	return StateUtil.delta(state, function(t: EditorState)
 		t.PendingItem = editedItem
 	end)
-end
-
-local function getIfStacking(state: EditorState, definitionId: string): boolean
-	local pathOpt = CharacterEditorDefinition.getItemPath(definitionId)
-	local page = if pathOpt.IsSome then PageUtil.get(pathOpt.Value) else nil
-	if not page or page.Type ~= "Item" then
-		return false
-	end
-	return page.WearRule == "Multi" or (page.WearRule == "MultiHair" and state.Entitlements.HasMultiHair)
 end
 
 -- Class
@@ -251,7 +345,7 @@ end
 function Util.newPending(state: EditorState, definitionId: string): Item
 	local previousItem = state.PendingItem
 	if not previousItem then
-		return ItemConstructor.new(definitionId)
+		return newItem(state, definitionId)
 	end
 	if previousItem.DefinitionId == definitionId then
 		return previousItem
@@ -266,33 +360,9 @@ function Util.newPending(state: EditorState, definitionId: string): Item
 		or indexRes.Value.Group ~= previousIndexRes.Value.Group
 		or indexRes.Value.Category ~= previousIndexRes.Value.Category
 	then
-		return ItemConstructor.new(definitionId)
+		return newItem(state, definitionId)
 	end
-	return FreezeUtil.delta(ItemConstructor.new(definitionId), function(t: Item): Item
-		for _, key: TextureGroupKey in itemDefRes.Value.TextureGroups do
-			local previousGroup = previousItem.TextureGroups[key]
-			if not previousGroup then
-				continue
-			end
-			local previousDefaultRes = ItemAppearanceDefinition.getDefaultTextureGroup(previousItem.DefinitionId, key)
-			local defaultRes = ItemAppearanceDefinition.getDefaultTextureGroup(definitionId, key)
-			if previousDefaultRes.IsErr or defaultRes.IsErr then
-				continue
-			end
-			local previousDefault, default = previousDefaultRes.Value, defaultRes.Value
-			local group = TextureGroupConstructor.new(
-				if previousGroup.Color == previousDefault.Color then default.Color else previousGroup.Color,
-				if previousGroup.Material == previousDefault.Material then default.Material else previousGroup.Material,
-				if previousGroup.Transparency == previousDefault.Transparency
-					then default.Transparency
-					else previousGroup.Transparency
-			)
-			if not getIfSameTextureGroup(group, default) then
-				t.TextureGroups[key] = group
-			end
-		end
-		return t
-	end)
+	return carry(newItem(state, definitionId), itemDefRes.Value, previousItem)
 end
 
 function Util.add(state: EditorState, definitionId: string): Result<EditorState, string>
@@ -306,7 +376,7 @@ function Util.add(state: EditorState, definitionId: string): Result<EditorState,
 	end
 	local pendingItem = state.PendingItem
 	local isPending = pendingItem ~= nil and pendingItem.DefinitionId == definitionId
-	local item = if pendingItem and isPending then pendingItem else ItemConstructor.new(definitionId)
+	local item = if pendingItem and isPending then pendingItem else newItem(state, definitionId)
 	local wornState = StateUtil.setFocusedAppearance(
 		state,
 		FreezeUtil.delta(appearance, function(t: Appearance): Appearance
@@ -323,16 +393,24 @@ function Util.add(state: EditorState, definitionId: string): Result<EditorState,
 	end))
 end
 
+-- an item whose page names a stand-in leaves that in its place
 function Util.remove(state: EditorState, definitionId: string): Result<EditorState, string>
 	local appearance = StateUtil.getIdentity(state).Appearance
-	if not Util.find(appearance, definitionId) then
+	local removedItem = Util.find(appearance, definitionId)
+	if not removedItem then
 		return Result.ok(state)
 	end
+	local standIn = newStandIn(state, removedItem)
 	local removedState = StateUtil.setFocusedAppearance(
 		state,
 		FreezeUtil.delta(appearance, function(t: Appearance): Appearance
 			for i = #t.Items, 1, -1 do
-				if t.Items[i].DefinitionId == definitionId then
+				if t.Items[i].DefinitionId ~= definitionId then
+					continue
+				end
+				if standIn then
+					t.Items[i] = standIn
+				else
 					table.remove(t.Items, i)
 				end
 			end

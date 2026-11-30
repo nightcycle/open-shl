@@ -8,19 +8,30 @@ local Result = TypeUnionLib.Result
 local Option = TypeUnionLib.Option
 local Future = TypeUnionLib.Future
 -- Modules
+local AccessDefinition = require("@game/ReplicatedStorage/Shared/Definition/Access")
 local AppearanceConstructor = require("@game/ReplicatedStorage/Shared/Constructor/Character/Identity/Appearance")
 local AvatarService = require("@game/ServerScriptService/Server/Service/Avatar")
 local CharacterEditorDefinition = require("@game/ReplicatedStorage/Shared/Definition/CharacterEditor")
+local CharacterShareUtil = require("@game/ReplicatedStorage/Shared/Util/CharacterEditor/Share")
 local CharacterSlotUtil = require("@game/ServerScriptService/Server/Util/CharacterSlot")
+local CombatDefinition = require("@game/ReplicatedStorage/Shared/Definition/Combat")
+local EconomyService = require("@game/ServerScriptService/Server/Service/Economy")
+local FightingUtil = require("@game/ServerScriptService/Server/Util/Fighting")
+local FreezeUtil = require("@game/ReplicatedStorage/Shared/Util/Freeze")
+local GameDefinition = require("@game/ReplicatedStorage/Shared/Definition/Game")
 local ItemAppearanceDefinition = require("@game/ReplicatedStorage/Shared/Definition/Appearance/Item")
 local NetworkService = require("@game/ServerScriptService/Server/Service/Network")
+local PaletteUtil = require("@game/ReplicatedStorage/Shared/Util/CharacterEditor/Palette")
+local PatternAppearanceDefinition = require("@game/ReplicatedStorage/Shared/Definition/Appearance/Pattern")
 local PowerDefinition = require("@game/ReplicatedStorage/Shared/Definition/Power")
 local ProductDefinition = require("@game/ReplicatedStorage/Shared/Definition/Product")
 local PseudoEnum = require("@game/ReplicatedStorage/Generated/PseudoEnum")
 local RemoteDefinition = require("@game/ReplicatedStorage/Shared/Definition/Remote")
 local SessionService = require("@game/ServerScriptService/Server/Service/Session")
+local SpawnDefinition = require("@game/ServerScriptService/Server/Definition/Spawn")
 local TextFilterUtil = require("@game/ServerScriptService/Server/Util/TextFilter")
 local TransitionDefinition = require("@game/ReplicatedStorage/Shared/Definition/Transition")
+local WardrobeUtil = require("@game/ReplicatedStorage/Shared/Util/CharacterEditor/Wardrobe")
 -- Types
 local AppearanceType = require("@game/ReplicatedStorage/Shared/Type/Character/Identity/Appearance")
 local CharacterType = require("@game/ReplicatedStorage/Shared/Type/Character")
@@ -29,6 +40,7 @@ local IdentityType = require("@game/ReplicatedStorage/Shared/Type/Character/Iden
 local SaveType = require("@game/ServerScriptService/Server/Type/Save")
 type Result<V, E> = TypeUnionLib.Result<V, E>
 type Appearance = AppearanceType.Appearance
+type Scale = AppearanceType.Scale
 type Character = CharacterType.Character
 type Power = CharacterType.Power
 type IdentityKey = CharacterType.IdentityKey
@@ -41,8 +53,17 @@ type Profile = {
 	Backstory: string,
 	Alignment: PseudoEnum.Alignment,
 }
+-- the texts of both identities once they're through the filter
+type Profiles = {
+	Main: Profile,
+	Secret: Profile,
+}
 type CharacterServiceImpl = {
 	__index: CharacterServiceImpl,
+	Sanitise: (self: CharacterService, player: Player, edited: Character) -> Result<Character, string>,
+	RefuseFighting: (self: CharacterService, player: Player) -> string?,
+	GetUnlistedError: (self: CharacterService, character: Character, kept: AccessDefinition.Kept) -> string?,
+	Enter: (self: CharacterService, player: Player) -> Result<true, string>,
 }
 export type CharacterService = typeof(setmetatable(
 	{} :: {
@@ -57,7 +78,31 @@ export type CharacterService = typeof(setmetatable(
 local HAIR_CATEGORY = "hair"
 local MAX_NAME_LENGTH = CharacterEditorDefinition.MAX_NAME_LENGTH
 local MAX_BACKSTORY_LENGTH = CharacterEditorDefinition.MAX_BACKSTORY_LENGTH
+-- the longest text an editor has looked at before it's saved: a game with no backstory still has its names
+local MAX_FILTERED_LENGTH = math.max(MAX_NAME_LENGTH, MAX_BACKSTORY_LENGTH)
 local FILTER_TIMEOUT = 5
+-- what an identity goes by when its name was left empty, nil in a game where an empty name stays empty
+local NAME_DEFAULTS = CharacterEditorDefinition.NAME_DEFAULTS
+-- the sizes a body can have are the game's own, nil in a game where every body is the size it comes in
+local SCALE = CharacterEditorDefinition.SCALE
+local SCALE_EPSILON = CharacterEditorDefinition.SCALE_EPSILON
+-- a game that holds nothing back has nothing to ask about what a character wears
+local HAS_LISTINGS = #AccessDefinition.list() > 0
+-- the order a character is gone through in
+local IDENTITY_KEYS: { IdentityKey } = table.freeze({ "Main" :: IdentityKey, "Secret" })
+-- what a game ends on a save as its player walks off as somebody else, ahead of the write that says who. only one
+-- game has anything that lasts as long as a character is played: what was rented for it
+local LEAVE: ((save: PlayerSave) -> ())? = GameDefinition.pick({
+	shl1 = function(): ((save: PlayerSave) -> ())?
+		return require("@game/ServerScriptService/Server/Service/Rent/Rule").expireSave
+	end,
+	shl2 = function(): ((save: PlayerSave) -> ())?
+		return nil
+	end,
+	shl3 = function(): ((save: PlayerSave) -> ())?
+		return nil
+	end,
+})
 -- Variables
 -- References
 -- Private Functions
@@ -113,7 +158,22 @@ local function filterProfileText(
 	return filterRes
 end
 
-local function filterProfile(player: Player, profile: Profile, priorProfile: Profile): Result<Profile, string>
+-- a name that's empty is the one the game makes up for its identity from the name of the account, where it makes one
+-- up. that name is public the way it is, it doesn't go through the filter
+local function getName(player: Player, identityKey: IdentityKey, name: string): string
+	local default = if NAME_DEFAULTS then NAME_DEFAULTS[identityKey] else nil
+	if name ~= "" or not default then
+		return name
+	end
+	return clip(string.format(default, player.Name), MAX_NAME_LENGTH) or name
+end
+
+local function filterProfile(
+	player: Player,
+	identityKey: IdentityKey,
+	profile: Profile,
+	priorProfile: Profile
+): Result<Profile, string>
 	local nameRes = filterProfileText(player, profile.Name, MAX_NAME_LENGTH, priorProfile.Name)
 	if nameRes.IsErr then
 		return nameRes
@@ -124,27 +184,38 @@ local function filterProfile(player: Player, profile: Profile, priorProfile: Pro
 	end
 	return Result.ok({
 		-- a name the filter blanked out reads as unset, the name tag shows the user name for it
-		Name = if string.match(nameRes.Value, "^#+$") then "" else nameRes.Value,
+		Name = getName(player, identityKey, if string.match(nameRes.Value, "^#+$") then "" else nameRes.Value),
 		Backstory = backstoryRes.Value,
 		Alignment = profile.Alignment,
 	})
 end
 
-local function getPowers(character: Character, powerLimit: number): Result<{ Power }, string>
-	if #character.Powers > powerLimit then
-		return Result.err(`a character holds up to {powerLimit} powers`)
+-- turns down whoever asks to be another character in the middle of a fight: the line they're turned down with, nil
+-- if they aren't. their client hears why the way it does when a menu stays shut to it, which is what it takes this
+-- for: it's back where it would be had the button been faded in time
+local function refuseFighting(player: Player): string?
+	assert(NetworkService.IsInitialized, `the network service isn't initialized`)
+	assert(SessionService.IsInitialized, `the session service isn't initialized`)
+	local isInMenu = SessionService:GetIfInMenu(player)
+	local refusal = FightingUtil.getCharacterRefusal(player.Character, isInMenu, CombatDefinition.getTime())
+	if not refusal then
+		return nil
 	end
+	NetworkService:Fire(RemoteDefinition.MenuRefused, player, refusal)
+	return `the avatar is in a fight`
+end
+
+local function getPowers(character: Character, powerLimit: number): Result<{ Power }, string>
 	local out: { Power } = {}
+	local ids: { string } = {}
 	for _, power in character.Powers do
-		if PowerDefinition.get(power.Id).IsErr then
-			return Result.err(`no power "{power.Id}"`)
-		end
-		for _, other in out do
-			if other.Id == power.Id then
-				return Result.err(`power "{power.Id}" is held twice`)
-			end
-		end
 		table.insert(out, { Id = power.Id })
+		table.insert(ids, power.Id)
+	end
+	-- what a character may hold is one question of the powers of the game, the editor asks the same one
+	local loadoutError = PowerDefinition.getLoadoutError(ids, powerLimit)
+	if loadoutError then
+		return Result.err(loadoutError)
 	end
 	return Result.ok(out)
 end
@@ -181,13 +252,53 @@ local function getIfMultiHair(appearance: Appearance): boolean
 	return count > 1
 end
 
+-- a size is kept when it's one the game offers, any other is the size a body starts at. a game without sizes keeps
+-- none, + a look that was never given one is left without
+local function getScale(scale: Scale?): Scale?
+	if not SCALE or not scale then
+		return nil
+	end
+	local isOffered = false
+	for _, height in SCALE.Heights do
+		isOffered = isOffered or math.abs(scale.Height - height) < SCALE_EPSILON
+	end
+	if not isOffered then
+		return SCALE.Default
+	end
+	for _, ratio in SCALE.WidthRatios do
+		if math.abs(scale.Width / scale.Height - ratio) < SCALE_EPSILON then
+			return scale
+		end
+	end
+	return SCALE.Default
+end
+
+-- what a look holds beyond its items is checked against the game as well: a size nobody can pick or a pattern there's
+-- no image for would be stored for good + never be seen, a color that's off the palette of the game is one no picker
+-- of it could have put there
+local function fixAppearance(appearance: Appearance): Appearance
+	local fixedAppearance = PaletteUtil.apply(AppearanceConstructor.fix(appearance))
+	return FreezeUtil.delta(fixedAppearance, function(t: Appearance): Appearance
+		t.Scale = getScale(t.Scale)
+		for _, item in t.Items do
+			for _, textureGroup in item.TextureGroups do
+				local pattern = if textureGroup then textureGroup.Pattern else nil
+				if textureGroup and pattern ~= nil and PatternAppearanceDefinition.get(pattern).IsErr then
+					textureGroup.Pattern = nil
+				end
+			end
+		end
+		return t
+	end)
+end
+
 local function newIdentity(
 	identity: Identity,
 	profile: Profile,
 	powers: { Power },
 	entitlements: { EntitlementKey }
 ): Result<Identity, string>
-	local appearance = AppearanceConstructor.fix(identity.Appearance)
+	local appearance = fixAppearance(identity.Appearance)
 	if getIfMultiHair(appearance) and not table.find(entitlements, "MultiHair") then
 		return Result.err(`more than one hair needs the multi hair pass`)
 	end
@@ -198,8 +309,8 @@ local function newIdentity(
 	})
 end
 
--- yields. nothing a client hands in is stored as it came, the slot keeps its id + takes what's left of the rest
-local function saveCharacter(player: Player, edited: Character): Result<Character, string>
+-- yields. the text goes first: the filter yields, everything after it reads the session the way it is by then
+local function filterProfiles(player: Player, edited: Character): Result<Profiles, string>
 	assert(SessionService.IsInitialized, `the session service isn't initialized`)
 	local priorSessionOpt = SessionService:Get(player)
 	local prior = if priorSessionOpt.IsSome then getCharacter(priorSessionOpt.Value.Save, edited.Id) else nil
@@ -208,17 +319,42 @@ local function saveCharacter(player: Player, edited: Character): Result<Characte
 	if not prior or not secret or not priorSecret then
 		return Result.err(`no slot holds the character`)
 	end
-	-- the text goes first: the filter yields, everything after it reads the session the way it is by then
-	local mainProfileRes = filterProfile(player, main.Profile, prior.Identities.Main.Profile)
+	local mainProfileRes = filterProfile(player, "Main", main.Profile, prior.Identities.Main.Profile)
 	if mainProfileRes.IsErr then
 		return mainProfileRes
 	end
-	local secretProfileRes = filterProfile(player, secret.Profile, priorSecret.Profile)
+	local secretProfileRes = filterProfile(player, "Secret", secret.Profile, priorSecret.Profile)
 	if secretProfileRes.IsErr then
 		return secretProfileRes
 	end
-	local sessionOpt = if SessionService.IsInitialized then SessionService:Get(player) else Option.none()
-	if sessionOpt.IsNone then
+	return Result.ok({
+		Main = mainProfileRes.Value,
+		Secret = secretProfileRes.Value,
+	})
+end
+
+-- whether a save leaves what's shared of every identity the way the slot had it
+local function getIfSharedKept(character: Character, prior: Character): boolean
+	for _, identityKey: IdentityKey in IDENTITY_KEYS do
+		local identity, priorIdentity = character.Identities[identityKey], prior.Identities[identityKey]
+		if identity and (not priorIdentity or not CharacterShareUtil.getIfSharedEqual(identity, priorIdentity)) then
+			return false
+		end
+	end
+	return true
+end
+
+-- what's left of a character a client handed in once it's held to the game: the powers it may hold, each look down
+-- to what the game has + what both identities have the same. it can't yield
+local function newSanitised(
+	player: Player,
+	edited: Character,
+	profiles: Profiles,
+	prior: Character
+): Result<Character, string>
+	assert(SessionService.IsInitialized, `the session service isn't initialized`)
+	local main, secret = edited.Identities.Main, edited.Identities.Secret
+	if not secret then
 		return Result.err(`no slot holds the character`)
 	end
 	local entitlements = SessionService:GetEntitlements(player)
@@ -226,11 +362,11 @@ local function saveCharacter(player: Player, edited: Character): Result<Characte
 	if powersRes.IsErr then
 		return powersRes
 	end
-	local mainRes = newIdentity(main, mainProfileRes.Value, powersRes.Value, entitlements)
+	local mainRes = newIdentity(main, profiles.Main, powersRes.Value, entitlements)
 	if mainRes.IsErr then
 		return mainRes
 	end
-	local secretRes = newIdentity(secret, secretProfileRes.Value, powersRes.Value, entitlements)
+	local secretRes = newIdentity(secret, profiles.Secret, powersRes.Value, entitlements)
 	if secretRes.IsErr then
 		return secretRes
 	end
@@ -242,6 +378,108 @@ local function saveCharacter(player: Player, edited: Character): Result<Characte
 			Secret = secretRes.Value,
 		},
 	}
+	-- a slot that had its identities apart keeps them so for as long as a save changes none of what's shared: a
+	-- character that came over from an old game that way is only made one again when its player picks any of it anew
+	if getIfSharedKept(character, prior) then
+		return Result.ok(character)
+	end
+	-- whatever the client made of it, what the identities of the game have the same is the hero's
+	return Result.ok(CharacterShareUtil.apply(character, "Main"))
+end
+
+-- an item the list of its category leaves out is nobody's: nothing opens it + no row of an editor steps to it. what a
+-- slot held of those may stay, like anything else it held
+local function getUnlistedError(character: Character, kept: AccessDefinition.Kept): string?
+	for _, identityKey: IdentityKey in IDENTITY_KEYS do
+		local identity = character.Identities[identityKey]
+		local keptIds = kept.ItemIds[identityKey]
+		if not identity then
+			continue
+		end
+		for _, item in identity.Appearance.Items do
+			local definitionRes = ItemAppearanceDefinition.get(item.DefinitionId)
+			if
+				definitionRes.IsOk
+				and definitionRes.Value.Order == nil
+				and definitionRes.Value.IsStarter == false
+				and not (keptIds and keptIds[item.DefinitionId])
+			then
+				return `"{definitionRes.Value.Name or item.DefinitionId}" isn't on offer`
+			end
+		end
+	end
+	return nil
+end
+
+-- what a character wears that was made for its other identity, as the line it's turned down with: a costume on the
+-- secret identity, clothing on the hero. only a game that holds an identity to its own asks, + a place that has the
+-- two mixed lets through what its editor can dress. whatever the slot held before may stay where it was: the old
+-- game could leave them mixed, what came over from it that way is still its player's
+local function getWardrobeError(character: Character, prior: Character): string?
+	local misworn = WardrobeUtil.getMisworn(character, AccessDefinition.getKept(prior).ItemIds)
+	if not misworn then
+		return nil
+	end
+	local definitionRes = ItemAppearanceDefinition.get(misworn.DefinitionId)
+	local name = if definitionRes.IsOk then definitionRes.Value.Name else nil
+	return `"{name or misworn.DefinitionId}" was made for the other identity`
+end
+
+-- what a character holds that its player doesn't have, as the line they're turned down with. whatever the slot held
+-- before may stay where it was: what a pad dressed it in, what came over from the old game + what was saved before
+-- anything was held back. once it's off it has to be got the way everybody gets it to go back on. nothing is taken
+-- off silently: an editor never sends such a character, so only a client that was tampered with reads the line
+local function getAccessError(player: Player, character: Character, prior: Character): string?
+	assert(SessionService.IsInitialized, `the session service isn't initialized`)
+	if not HAS_LISTINGS then
+		return nil
+	end
+	local kept = AccessDefinition.getKept(prior)
+	local listing = AccessDefinition.getUnowned(character, SessionService:GetOwned(player), kept)[1]
+	if not listing then
+		return getUnlistedError(character, kept)
+	end
+	local lock = listing.Lock
+	if not lock then
+		return `"{listing.Name}" isn't owned`
+	elseif lock.Type == "GroupPerk" then
+		return `"{listing.Name}" is for members of the group`
+	end
+	local passRes = ProductDefinition.getFromEntitlement(lock.Key)
+	return `"{listing.Name}" needs the {if passRes.IsOk then passRes.Value.Name else lock.Key} pass`
+end
+
+-- yields. nothing a client hands in is stored as it came, the slot keeps its id + takes what's left of the rest
+local function saveCharacter(player: Player, edited: Character): Result<Character, string>
+	assert(SessionService.IsInitialized, `the session service isn't initialized`)
+	local profilesRes = filterProfiles(player, edited)
+	if profilesRes.IsErr then
+		return profilesRes
+	end
+	local sessionOpt = if SessionService.IsInitialized then SessionService:Get(player) else Option.none()
+	local prior = if sessionOpt.IsSome then getCharacter(sessionOpt.Value.Save, edited.Id) else nil
+	if sessionOpt.IsNone or not prior then
+		return Result.err(`no slot holds the character`)
+	end
+	-- the character that's out changes on the avatar as it's saved: its look + its powers. for whoever is in a
+	-- fight that's another character all the same
+	local fightError = if edited.Id == sessionOpt.Value.Save.ActiveCharacterId then refuseFighting(player) else nil
+	if fightError then
+		return Result.err(fightError)
+	end
+	local characterRes = newSanitised(player, edited, profilesRes.Value, prior)
+	if characterRes.IsErr then
+		return characterRes
+	end
+	local character = characterRes.Value
+	local wardrobeError = getWardrobeError(character, prior)
+	if wardrobeError then
+		return Result.err(wardrobeError)
+	end
+	local accessError = getAccessError(player, character, prior)
+	if accessError then
+		return Result.err(accessError)
+	end
 	local saveRes = SessionService:Update(player, function(t: PlayerSave): PlayerSave?
 		for index, other in t.Characters do
 			if other.Id == character.Id then
@@ -260,6 +498,66 @@ local function saveCharacter(player: Player, edited: Character): Result<Characte
 	return Result.ok(saved)
 end
 
+-- what a player asks to own of what the game holds back at a price, by one of its items or its power. the price +
+-- everything it hands over are the listing's, nothing of either is the client's to say
+local function purchaseItem(player: Player, id: string): Result<true, string>
+	assert(SessionService.IsInitialized, `the session service isn't initialized`)
+	local listing = AccessDefinition.getOf(id)
+	local access = if listing then AccessDefinition.getListingAccess(listing) else nil
+	if not listing or not access or access.Type ~= "Price" then
+		return Result.err(`"{id}" isn't sold`)
+	end
+	local powerId = listing.PowerId
+	-- a power is listed ahead of its ability, nobody pays for one they couldn't hold
+	if powerId and PowerDefinition.get(powerId).IsErr then
+		return Result.err(`"{listing.Name}" isn't out yet`)
+	end
+	if not EconomyService.IsInitialized then
+		return Result.err(`nothing is sold yet`)
+	end
+	return EconomyService:Purchase(player, {
+		Id = listing.Id,
+		Name = listing.Name,
+		Price = access.Amount,
+		Currency = access.Currency,
+	}, function(save: PlayerSave): { string }
+		assert(SessionService.IsInitialized, `the session service isn't initialized`)
+		local owned = SessionService:GetOwnedOf(save)
+		assert(owned, `a game that sells something keeps what was bought`)
+		return if powerId then owned.PowerIds else owned.ItemIds
+	end, listing.ItemIds or { powerId :: string })
+end
+
+-- a character dealt anew out of what the player has, under the id of the slot it was asked for. nothing is stored:
+-- it's a draft, it only becomes the character by a save, which holds it to everything a save is held to
+local function rollCharacter(player: Player, characterId: string): Result<Character, string>
+	assert(SessionService.IsInitialized, `the session service isn't initialized`)
+	local sessionOpt = SessionService:Get(player)
+	if sessionOpt.IsNone or not getCharacter(sessionOpt.Value.Save, characterId) then
+		return Result.err(`no slot holds the character`)
+	end
+	local rollRes = CharacterSlotUtil.roll(SessionService:GetOwned(player))
+	if rollRes.IsErr then
+		return rollRes
+	end
+	return Result.ok(FreezeUtil.delta(rollRes.Value, function(t: Character): Character
+		t.Id = characterId
+		return t
+	end))
+end
+
+-- a character that was just picked is always worn as the identity the game has one come in as (its super identity,
+-- unless the game says another), the one that's worn already included. whoever the server put in a costume stays who
+-- it says
+local function enter(player: Player): Result<true, string>
+	assert(SessionService.IsInitialized, `the session service isn't initialized`)
+	local costumeOpt = if AvatarService.IsInitialized then AvatarService:GetCostume(player) else Option.none()
+	local identityKey: IdentityKey = if costumeOpt.IsSome
+		then costumeOpt.Value.IdentityKey
+		else SpawnDefinition.START_IDENTITY_KEY
+	return SessionService:SetActiveIdentity(player, identityKey)
+end
+
 local function selectCharacter(player: Player, characterId: string): Result<true, string>
 	assert(SessionService.IsInitialized, `the session service isn't initialized`)
 	local sessionOpt = SessionService:Get(player)
@@ -269,9 +567,17 @@ local function selectCharacter(player: Player, characterId: string): Result<true
 	if not getCharacter(sessionOpt.Value.Save, characterId) then
 		return Result.err(`no slot holds the character`)
 	end
+	-- nobody walks out of a fight as somebody else
+	local fightError = refuseFighting(player)
+	if fightError then
+		return Result.err(fightError)
+	end
 	local saveRes = SessionService:Update(player, function(t: PlayerSave): PlayerSave?
 		if t.ActiveCharacterId == characterId then
 			return nil
+		end
+		if LEAVE then
+			LEAVE(t)
 		end
 		t.ActiveCharacterId = characterId
 		return t
@@ -279,8 +585,7 @@ local function selectCharacter(player: Player, characterId: string): Result<true
 	if saveRes.IsErr then
 		return saveRes
 	end
-	-- a selected character is always worn as its super identity, the one that's worn already included
-	return SessionService:SetActiveIdentity(player, "Main")
+	return enter(player)
 end
 
 -- the client plays the animation of the transformation + asks once, the server picks the moment the costume
@@ -295,6 +600,10 @@ local function swapIdentity(self: CharacterService, player: Player): Result<Iden
 	end
 	if self._IsSwapping[player] then
 		return Result.err(`a swap is already underway`)
+	end
+	-- whoever the server put in a costume is who it says, there's nobody else to become
+	if AvatarService.IsInitialized and AvatarService:GetCostume(player).IsSome then
+		return Result.err(`there's nobody to swap to in a costume`)
 	end
 	local character = characterOpt.Value
 	local identityKey: IdentityKey = sessionOpt.Value.ActiveIdentityKey
@@ -346,9 +655,11 @@ local function fillSlots(player: Player)
 	if #sessionOpt.Value.Save.Characters >= slotCount then
 		return
 	end
+	-- a slot that's added later is filled out of what its player has by then
+	local owned = SessionService:GetOwned(player)
 	local saveRes = SessionService:Update(player, function(t: PlayerSave): PlayerSave?
 		for _ = #t.Characters + 1, slotCount do
-			table.insert(t.Characters, CharacterSlotUtil.newBlank())
+			table.insert(t.Characters, CharacterSlotUtil.newBlank(owned))
 		end
 		return t
 	end)
@@ -359,6 +670,43 @@ end
 -- Class
 local CharacterService = {} :: CharacterServiceImpl
 CharacterService.__index = CharacterService
+
+-- yields. a character a client handed in the way a save would store it: its texts through the filter, its powers +
+-- its looks held to the game. nothing is written, + what its player has isn't asked about: both are up to whoever
+-- stores it
+function CharacterService:Sanitise(player: Player, edited: Character): Result<Character, string>
+	local profilesRes = filterProfiles(player, edited)
+	if profilesRes.IsErr then
+		return profilesRes
+	end
+	if not self.IsInitialized or not SessionService.IsInitialized then
+		return Result.err(`no slot holds the character`)
+	end
+	local sessionOpt = SessionService:Get(player)
+	local prior = if sessionOpt.IsSome then getCharacter(sessionOpt.Value.Save, edited.Id) else nil
+	if not prior then
+		return Result.err(`no slot holds the character`)
+	end
+	return newSanitised(player, edited, profilesRes.Value, prior)
+end
+
+-- the three below are what a save + a pick of a character are held to, for whoever stores one another way: a
+-- service of one game that takes a character for a fee
+-- the line whoever is in a fight is turned down with, nil for anybody else. their client hears why
+function CharacterService:RefuseFighting(player: Player): string?
+	return refuseFighting(player)
+end
+
+-- the line a character is turned down with for wearing what's on no list of the game, unless its slot kept it. a
+-- game that holds nothing back turns nobody down for it
+function CharacterService:GetUnlistedError(character: Character, kept: AccessDefinition.Kept): string?
+	return if HAS_LISTINGS then getUnlistedError(character, kept) else nil
+end
+
+-- has whoever was just made the played character be worn the way a picked one is
+function CharacterService:Enter(player: Player): Result<true, string>
+	return enter(player)
+end
 
 return ServiceLocker(function(): CharacterService
 	assert(NetworkService.IsInitialized, `the network service isn't initialized`)
@@ -386,8 +734,20 @@ return ServiceLocker(function(): CharacterService
 			return saveCharacter(player, character)
 		end
 	)
+	NetworkService:Handle(
+		RemoteDefinition.RollCharacter,
+		function(player: Player, characterId: string): Result<Character, string>
+			return rollCharacter(player, characterId)
+		end
+	)
+	-- only a game that holds something back has anything to sell here
+	if HAS_LISTINGS then
+		NetworkService:Handle(RemoteDefinition.PurchaseItem, function(player: Player, id: string): Result<true, string>
+			return purchaseItem(player, id)
+		end)
+	end
 	NetworkService:Handle(RemoteDefinition.FilterText, function(player: Player, text: string): Result<string, string>
-		local clippedText = clip(text, MAX_BACKSTORY_LENGTH)
+		local clippedText = clip(text, MAX_FILTERED_LENGTH)
 		if not clippedText then
 			return Result.err(`the text can't be read`)
 		end

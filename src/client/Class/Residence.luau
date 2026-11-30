@@ -18,11 +18,11 @@ local ThemeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Theme
 -- Types
 local AppearanceType = require("@game/ReplicatedStorage/Shared/Type/Character/Identity/Appearance")
 local BaseType = require("@game/ReplicatedStorage/Shared/Type/Base")
-local SessionType = require("@game/ReplicatedStorage/Shared/Type/Session")
+local ResidenceType = require("@game/ReplicatedStorage/Shared/Type/Residence")
 type Result<V, E> = TypeUnionLib.Result<V, E>
 type Signal<T...> = Signal.Signal<T...>
 type Appearance = AppearanceType.Appearance
-type ResidenceState = SessionType.ResidenceState
+type ResidenceState = ResidenceType.SHL2State
 export type PlacedFurniture = BaseType.PlacedFurniture
 export type ZoneId = BaseType.ZoneId
 -- a way from one floor of the residence to the other
@@ -445,6 +445,13 @@ function Residence:Destroy()
 end
 
 return {
+	-- the residence something is that's only known for what's behind a door, nil if it's built of something else
+	from = function(interior: unknown): Residence?
+		if type(interior) ~= "table" or getmetatable(interior :: any) ~= Residence then
+			return nil
+		end
+		return interior :: any
+	end,
 	new = function(anchor: CFrame, state: ResidenceState, parent: Instance): Result<Residence, string>
 		local inst = Instance.new("Model")
 		inst.Name = INSTANCE_NAME

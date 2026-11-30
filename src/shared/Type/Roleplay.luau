@@ -45,6 +45,22 @@ Types.ExpressionId = Type.literal(
 	"Surprised"
 )
 
+-- a row of a game's expressions, each slot holds the key of its face image
+export type ExpressionFace = {
+	Id: ExpressionId,
+	Name: string,
+	Eyebrows: string,
+	Eyes: string,
+	Mouth: string,
+}
+Types.ExpressionFace = Type.strictInterface({
+	Id = Types.ExpressionId,
+	Name = Type.string,
+	Eyebrows = Type.string,
+	Eyes = Type.string,
+	Mouth = Type.string,
+})
+
 export type ExpressionDefinition = {
 	Id: ExpressionId,
 	Name: string,
@@ -77,8 +93,8 @@ Types.PoseDefinition = Type.strictInterface({
 	IsRooting = Type.boolean,
 })
 
-export type EmoteId = "HandsBehindBack" | "HeroicPose" | "Kneel" | "Laugh" | "Point"
-Types.EmoteId = Type.literal("HandsBehindBack", "HeroicPose", "Kneel", "Laugh", "Point")
+export type EmoteId = "HandsBehindBack" | "HeroicPose" | "Kneel" | "Laugh" | "Point" | "AtEase" | "Dab"
+Types.EmoteId = Type.literal("HandsBehindBack", "HeroicPose", "Kneel", "Laugh", "Point", "AtEase", "Dab")
 
 export type EmoteDefinition = {
 	Id: EmoteId,
@@ -93,6 +109,19 @@ Types.EmoteDefinition = Type.strictInterface({
 	AnimationId = Type.string,
 	IsLooped = Type.boolean,
 	IsRooting = Type.boolean,
+})
+
+-- what a game's players can act out, + what holds the arms of whoever is cuffed there
+export type EmoteCatalogue = {
+	Definitions: { EmoteDefinition },
+	Handcuffs: PoseDefinition,
+	-- the hand a hero puts to their mask before it comes off or goes back on, a game without it has them do nothing
+	Mask: PoseDefinition?,
+}
+Types.EmoteCatalogue = Type.strictInterface({
+	Definitions = Type.array(Types.EmoteDefinition),
+	Handcuffs = Types.PoseDefinition,
+	Mask = Type.optional(Types.PoseDefinition),
 })
 
 return Types

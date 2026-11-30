@@ -9,15 +9,34 @@ local process = require("@lune/process")
 local serde = require("@lune/serde")
 -- Packages
 -- Modules
+local game = require("../modules/game")
 local rojo = require("../modules/rojo")
 -- Types
 -- Constants
 local PROJECT_PATH = process.env["PROJECT"] or "default.project.json"
 local PROJECT_NAME = process.env["PROJECT_NAME"] or "superhero-life"
 local MAP = process.env["MAP"] or "roblox-city"
+-- the code is the same in every game, where its data, its items + its scenes come from isn't
+local GAME: game.GameId = game.getId(process.env["GAME"])
+local CONTENT = game.getContent(GAME)
+-- what a story, a storybook + a spec are named, wherever in the code they sit. what wally installs is left as it came
+local STORY_GLOBS = { "src/**/*.story.luau", "src/**/*.storybook.luau" }
+-- a spec that has a walk per game is a folder of that name
+local SPEC_GLOBS = { "src/**/*.spec.luau", "src/**/*.spec", "src/**/*.spec/**" }
+-- what an agent drives a running game through is a folder of that name on each side, with all that's its own
+local HARNESS_GLOBS = { "src/**/Harness", "src/**/Harness/**" }
 -- Variables
 -- References
 -- Private Functions
+-- a .env file leaves a variable unset by giving it no value, so an empty string counts as unset
+local function getFlag(name: string, default: boolean): boolean
+	local value = process.env[name]
+	if value == nil or value == "" then
+		return default
+	end
+	assert(value == "true" or value == "false", `{name} must be "true" or "false", received "{value}"`)
+	return value == "true"
+end
 -- Class
 do -- write in a do block now to make it easier to copy to other things later / turn into function / keep header more separate
 	local project: rojo.ProjectJSON = {
@@ -33,6 +52,15 @@ do -- write in a do block now to make it easier to copy to other things later / 
 		if fn then
 			fn(service)
 		end
+		-- what a game sets on a service has the say over what all of them set on it
+		local gameProperties = CONTENT.Properties[serviceName]
+		if gameProperties then
+			local properties: rojo.NodeProperties = service["$properties"] or {}
+			for key, value in gameProperties do
+				properties[key] = value
+			end
+			service["$properties"] = properties
+		end
 		assert(project.tree[serviceName] == nil, `duplicate service`)
 		project.tree[serviceName] = service
 	end
@@ -42,7 +70,7 @@ do -- write in a do block now to make it easier to copy to other things later / 
 		}
 		-- legacy save data stays server-side, each json file becomes a module
 		node["Data"] = {
-			["$path"] = "data",
+			["$path"] = CONTENT.DataPath,
 		}
 	end)
 
@@ -59,23 +87,48 @@ do -- write in a do block now to make it easier to copy to other things later / 
 		node["DevPackages"] = {
 			["$path"] = "DevPackages",
 		}
-		node["lib"] = {
+		local lib: rojo.ProjectNode = {
 			["$className"] = "Folder",
-			["base"] = {
-				["$path"] = "lib/base",
-			} :: rojo.ProjectNode,
-			["character"] = {
-				["$path"] = "lib/character",
-			} :: rojo.ProjectNode,
-			-- props are worn like character items, but are not part of the item library
-			["prop"] = {
-				["$path"] = "lib/prop",
-			} :: rojo.ProjectNode,
+			["character"] = game.newCharacterNode(CONTENT),
 			["scene"] = {
-				["$path"] = "lib/scene",
+				["$path"] = CONTENT.ScenePath,
 			} :: rojo.ProjectNode,
 		}
+		-- a library only some of the games use is only in the places of those: what waits on it there is never
+		-- required anywhere else
+		if CONTENT.BasePath then
+			lib["base"] = {
+				["$path"] = CONTENT.BasePath,
+			}
+		end
+		-- props are worn like character items, but are not part of the item library
+		if CONTENT.PropPath then
+			lib["prop"] = {
+				["$path"] = CONTENT.PropPath,
+			}
+		end
+		-- a room only exists on the client of whoever is in it, so the rooms are where a client finds them
+		if CONTENT.ApartmentPath then
+			lib["apartment"] = {
+				["$path"] = CONTENT.ApartmentPath,
+			}
+		end
+		node["lib"] = lib
 	end)
+
+	-- what only the server clones is kept where no client is sent it. a game with nothing of the kind has no word on
+	-- the service
+	local npcPath = CONTENT.NpcPath
+	if npcPath then
+		appendService("ServerStorage", function(node: rojo.ProjectNode)
+			node["lib"] = {
+				["$className"] = "Folder",
+				["npc"] = {
+					["$path"] = npcPath,
+				} :: rojo.ProjectNode,
+			}
+		end)
+	end
 
 	appendService("StarterPlayer", function(node: rojo.ProjectNode)
 		-- every avatar is dressed by the game, the look a player joins with would only load in late + cover it
@@ -117,10 +170,38 @@ do -- write in a do block now to make it easier to copy to other things later / 
 		} :: rojo.NodeProperties
 	end)
 
+	-- a service none of the above has a word on is only there for the game that does
+	for serviceName in CONTENT.Properties do
+		if project.tree[serviceName] == nil then
+			appendService(serviceName)
+		end
+	end
+
 	-- the sky + the look of the light are tuned for a map, so they're swapped out along with it
 	project.tree["Lighting"] = {
 		["$path"] = `lib/lighting/{MAP}`,
 	}
+
+	-- ui labs reads the stories + a server that's told to runs the specs, neither is there for a player. a build has
+	-- both unless it says otherwise, which the pipeline does for what it publishes. a server that runs its specs
+	-- keeps them either way
+	local isStoried = getFlag("STORIES_ENABLED", true)
+	local globs: { string } = {}
+	if not isStoried then
+		table.move(STORY_GLOBS, 1, #STORY_GLOBS, #globs + 1, globs)
+		if not getFlag("TESTS_ENABLED", false) then
+			table.move(SPEC_GLOBS, 1, #SPEC_GLOBS, #globs + 1, globs)
+		end
+	end
+	-- the harness is no more there for a player than a story is, so it goes where the stories go: the checker + a
+	-- terminal see it, nothing requires it. a build that asks for it by name keeps + starts it, one that turns it
+	-- down by name is rid of it whatever else it keeps, which is what the pipeline does to all it publishes
+	if not getFlag("HARNESS_ENABLED", isStoried) then
+		table.move(HARNESS_GLOBS, 1, #HARNESS_GLOBS, #globs + 1, globs)
+	end
+	if #globs > 0 then
+		project.globIgnorePaths = globs
+	end
 
 	fs.writeFile(PROJECT_PATH, serde.encode("json", project, true))
 end

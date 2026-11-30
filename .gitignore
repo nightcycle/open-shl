@@ -1,6 +1,7 @@
 # file
 sourcemap.json
 .mcp.json
+.claude/settings.local.json
 
 # extensions
 *.project.json
@@ -12,3 +13,5 @@ sourcemap.json
 Packages
 DevPackages
 Generated
+staging
+.asphalt-debug

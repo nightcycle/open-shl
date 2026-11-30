@@ -6,12 +6,13 @@ local Type = require("@game/ReplicatedStorage/Packages/Type")
 local TypeUnionLib = require("@game/ReplicatedStorage/Packages/TypeUnionLib")
 local Result = TypeUnionLib.Result
 -- Modules
-local LegacyDataMigration = require("@game/ServerScriptService/Server/Util/LegacyDataMigration")
 local StoreDefinition = require("@game/ServerScriptService/Server/Definition/Store")
 -- Types
 type Result<V, E> = TypeUnionLib.Result<V, E>
 type ReadOnlyStore<V> = StoreDefinition.ReadOnlyStore<V>
-type WornArtifact = LegacyDataMigration.WornArtifact
+-- { name, hair, masks, hoods, mouth covers }: what the converter of that game goes by. it's spelt out here so the
+-- stores of one game never pull in what makes sense of another's
+type WornArtifact = { string | boolean }
 -- Constants
 local isWornArtifact = Type.strictArray(Type.string, Type.boolean, Type.boolean, Type.boolean, Type.boolean)
 -- json has null where a list had a hole, so a list that's read back can skip an index
@@ -70,5 +71,33 @@ Module.decodeList = function(json: string): Result<{ [number]: unknown }, string
 	end
 	return Result.ok(list :: { [number]: unknown })
 end
+
+-- the stores of the place superhero life 3 takes over from, each kept one value per user under the bare id. its
+-- scripts stored whatever a client handed them, so nothing about a value is turned down here: one that is would be
+-- on every visit, + its player with it. what a value holds is made sense of piece by piece, see
+-- Service/LegacyImport/SHL3
+Module.SHL3 = table.freeze({
+	-- json: every slot of the player, a slot is 19 values in an order of its own
+	Characters = StoreDefinition.newReadOnly("SuitData5", tostring, Type.any) :: ReadOnlyStore<unknown>,
+	-- json: the name + the shelf of everything the player had, what everybody starts out with among it
+	Assets = StoreDefinition.newReadOnly("AssetData1", tostring, Type.any) :: ReadOnlyStore<unknown>,
+	Credits = StoreDefinition.newReadOnly("Credits1", tostring, Type.any) :: ReadOnlyStore<unknown>,
+	-- the kind of flat that was bought, by the name of its room
+	Apartment = StoreDefinition.newReadOnly("Apartments", tostring, Type.any) :: ReadOnlyStore<unknown>,
+	-- the word of every code that was paid out
+	Codes = StoreDefinition.newReadOnly("Codes", tostring, Type.any) :: ReadOnlyStore<unknown>,
+})
+
+-- the stores of the first superhero life that are brought over, each kept one value per user under the key the
+-- stores at the top have. nothing about a value is turned down here: one that is would be on every visit, + its
+-- player with it. what a value holds is made sense of piece by piece, see Service/LegacyImport/SHL1. its other stores
+-- are named nowhere: who was banned + kicked, what was refunded, + what a build once published over it left behind
+Module.SHL1 = table.freeze({
+	-- json: the five rows of the save list, a row is the records of the secret identity + those of the hero
+	Characters = StoreDefinition.newReadOnly("CharacterSavings", getKey, Type.any) :: ReadOnlyStore<unknown>,
+	Currency = StoreDefinition.newReadOnly("Currency", getKey, Type.any) :: ReadOnlyStore<unknown>,
+	-- true for whoever was seen in the group of the place once
+	Group = StoreDefinition.newReadOnly("Group", getKey, Type.any) :: ReadOnlyStore<unknown>,
+})
 
 return Module

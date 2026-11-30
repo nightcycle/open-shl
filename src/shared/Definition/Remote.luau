@@ -3,12 +3,18 @@
 -- Packages
 local Type = require("@game/ReplicatedStorage/Packages/Type")
 -- Modules
+local ApartmentDefinition = require("@game/ReplicatedStorage/Shared/Definition/Apartment")
 local PseudoEnum = require("@game/ReplicatedStorage/Generated/PseudoEnum")
+local ResidenceDefinition = require("@game/ReplicatedStorage/Shared/Definition/Residence")
 -- Types
 local AbilityType = require("@game/ReplicatedStorage/Shared/Type/Ability")
 local BaseType = require("@game/ReplicatedStorage/Shared/Type/Base")
 local CharacterType = require("@game/ReplicatedStorage/Shared/Type/Character")
+local CombatType = require("@game/ReplicatedStorage/Shared/Type/Combat")
+local EconomyType = require("@game/ReplicatedStorage/Shared/Type/Economy")
+local JobType = require("@game/ReplicatedStorage/Shared/Type/Job")
 local ProfileType = require("@game/ReplicatedStorage/Shared/Type/Profile")
+local PropType = require("@game/ReplicatedStorage/Shared/Type/Prop")
 local QuestType = require("@game/ReplicatedStorage/Shared/Type/Quest")
 local RoleplayType = require("@game/ReplicatedStorage/Shared/Type/Roleplay")
 local ServerType = require("@game/ReplicatedStorage/Shared/Type/Server")
@@ -16,14 +22,17 @@ local SessionType = require("@game/ReplicatedStorage/Shared/Type/Session")
 local VFXType = require("@game/ReplicatedStorage/Shared/Type/VFX")
 type Character = CharacterType.Character
 type IdentityKey = CharacterType.IdentityKey
+type JobShift = JobType.JobShift
+type MenuRefusal = CombatType.MenuRefusal
+type TeamId = CombatType.TeamId
 type BaseInventory = BaseType.BaseInventory
+type Owned = EconomyType.Owned
 type PlacedFurniture = BaseType.PlacedFurniture
-type ResidenceId = BaseType.ResidenceId
 type PublicProfile = ProfileType.PublicProfile
 type QuestState = QuestType.QuestState
 type ExpressionId = RoleplayType.ExpressionId
 type Snapshot = SessionType.Snapshot
-type ResidenceState = SessionType.ResidenceState
+type ResidenceState = ResidenceDefinition.State
 type FurniturePlacement = SessionType.FurniturePlacement
 type FurnitureMove = SessionType.FurnitureMove
 type DailyReward = SessionType.DailyReward
@@ -88,6 +97,18 @@ local ABILITY_LIMIT: RateLimit = table.freeze({ Count = 600, Duration = 10 })
 local FILTER_LIMIT: RateLimit = table.freeze({ Count = 10, Duration = 10 })
 -- a teleport is a web call as well, and every try at a custom server is a guess at its entry code
 local TELEPORT_LIMIT: RateLimit = table.freeze({ Count = 5, Duration = 10 })
+-- a guess at a code costs a call each
+local CODE_LIMIT: RateLimit = table.freeze({ Count = 5, Duration = 10 })
+-- no code is longer, what is never reaches whoever looks one up
+local CODE_LENGTH = 32
+local isCodeText = Type.intersection(Type.string, function(value: any): (boolean, string?)
+	if #value > CODE_LENGTH then
+		return false, `longer than {CODE_LENGTH} characters`
+	end
+	return true
+end)
+-- every change of what a server plays by makes or dissolves its sides
+local TOGGLE_LIMIT: RateLimit = table.freeze({ Count = 5, Duration = 10 })
 local isCharacter = CharacterType.Character
 -- the character type lets any key into Identities, a client may only hand in the two every character is made of
 local isEditedCharacter = Type.intersection(
@@ -194,10 +215,34 @@ Module.SwapIdentity =
 -- the filter yields in the middle of a save, a second one would work on the slot the first is about to replace
 Module.SaveCharacter =
 	newClientFunction("SaveCharacter", isEditedCharacter, isCharacter, REQUEST_LIMIT, true) :: ClientFunction<Character, Character>
+-- a save that also pays for what the character has on without its pass + has it played, all or nothing. the filter
+-- yields in the middle of it the way it does in any save
+Module.RentCharacter =
+	newClientFunction("RentCharacter", isEditedCharacter, isCharacter, REQUEST_LIMIT, true) :: ClientFunction<Character, Character>
+-- whoever is played is kept in the slot whose id it's asked with, what they rented paid for there for good. no
+-- character crosses: the copy is the server's own
+Module.KeepCharacter =
+	newClientFunction("KeepCharacter", Type.string, isCharacter, REQUEST_LIMIT, true) :: ClientFunction<Character, string>
+-- a character dealt anew for the slot whose id it's asked with. nothing is stored: it's a draft, what becomes of it
+-- is up to a save
+Module.RollCharacter =
+	newClientFunction("RollCharacter", Type.string, isCharacter, REQUEST_LIMIT, true) :: ClientFunction<Character, string>
 Module.FilterText =
 	newClientFunction("FilterText", Type.string, Type.string, FILTER_LIMIT) :: ClientFunction<string, string>
 Module.CharacterChanged = newServerEvent("CharacterChanged", isCharacter) :: ServerEvent<Character>
 Module.SetInMenu = newClientEvent("SetInMenu", Type.boolean, INPUT_LIMIT) :: ClientEvent<boolean>
+-- the server didn't take a client's word for being in a menu, this is why. being out of one is never turned down.
+-- whoever asks to be another character from where the server doesn't count them as in one hears it as well
+Module.MenuRefused = newServerEvent("MenuRefused", CombatType.MenuRefusal) :: ServerEvent<MenuRefusal>
+-- whether the player sits fights out, only taken in a game where that's each player's own pick. what the server made
+-- of it is read off the avatar
+Module.SetPeaceful = newClientEvent("SetPeaceful", Type.boolean, INPUT_LIMIT) :: ClientEvent<boolean>
+
+-- teams
+-- the player asks for the other side. the server says which they're on now, or why they stay: an error is the line
+-- they're shown. the avatar that's out goes down for it, the one that comes back is the first on the new side
+Module.ChangeTeam =
+	newClientFunction("ChangeTeam", Type.none, CombatType.TeamId, REQUEST_LIMIT, true) :: ClientFunction<TeamId, nil>
 
 -- roleplay
 Module.SetExpression =
@@ -214,6 +259,15 @@ Module.PurchaseFurniture =
 Module.PurchaseTheme =
 	newClientFunction("PurchaseTheme", Type.string, Type.literal(true), REQUEST_LIMIT) :: ClientFunction<true, string>
 Module.InventoryChanged = newServerEvent("InventoryChanged", BaseType.BaseInventory) :: ServerEvent<BaseInventory>
+-- an item or a power the game holds back at a price. the server finds what it's sold as, takes the price + hands
+-- over everything that comes with it; an error is the line whoever asked is shown
+Module.PurchaseItem =
+	newClientFunction("PurchaseItem", Type.string, Type.literal(true), REQUEST_LIMIT, true) :: ClientFunction<true, string>
+Module.OwnedChanged = newServerEvent("OwnedChanged", EconomyType.Owned) :: ServerEvent<Owned>
+-- asks the server to look anew whether the player is in the group of the game, the answer is whether they have what
+-- its members are handed. the look is a web call: one at a time
+Module.CheckGroupPerk =
+	newClientFunction("CheckGroupPerk", Type.none, Type.boolean, REQUEST_LIMIT, true) :: ClientFunction<boolean, nil>
 Module.DailyRewardGranted = newServerEvent("DailyRewardGranted", SessionType.DailyReward) :: ServerEvent<DailyReward>
 
 -- residences
@@ -221,12 +275,20 @@ Module.DailyRewardGranted = newServerEvent("DailyRewardGranted", SessionType.Dai
 -- every change until they say they left
 Module.EnterResidence = newClientFunction(
 	"EnterResidence",
-	BaseType.ResidenceId,
-	SessionType.ResidenceState,
+	ResidenceDefinition.ResidenceId,
+	ResidenceDefinition.State,
 	REQUEST_LIMIT
-) :: ClientFunction<ResidenceState, ResidenceId>
+) :: ClientFunction<ResidenceState, string>
 Module.LeaveResidence = newClientEvent("LeaveResidence", Type.none, INPUT_LIMIT) :: ClientEvent<nil>
-Module.ResidenceChanged = newServerEvent("ResidenceChanged", SessionType.ResidenceState) :: ServerEvent<ResidenceState>
+Module.ResidenceChanged = newServerEvent("ResidenceChanged", ResidenceDefinition.State) :: ServerEvent<ResidenceState>
+-- a flat of the tower, by how good a one: no name + no price crosses. an error is the line whoever asked is shown
+Module.PurchaseApartment = newClientFunction(
+	"PurchaseApartment",
+	ApartmentDefinition.Tier,
+	Type.literal(true),
+	REQUEST_LIMIT,
+	true
+) :: ClientFunction<true, number>
 -- the base of a residence, only its owner builds on it
 Module.PlaceFurniture =
 	newClientFunction("PlaceFurniture", isPlacement, isPlaced, REQUEST_LIMIT) :: ClientFunction<PlacedFurniture, FurniturePlacement>
@@ -259,6 +321,10 @@ Module.AbilityReported =
 	newClientEvent("AbilityReported", AbilityType.Report, ABILITY_LIMIT) :: ClientEvent<AbilityType.Report>
 Module.AbilityUpdated = newServerEvent("AbilityUpdated", AbilityType.Update) :: ServerEvent<AbilityType.Update>
 
+-- props
+-- a click with the prop that's in the hand. the server holds it to the pace of the prop, nothing is answered
+Module.PropReported = newClientEvent("PropReported", PropType.Report, INPUT_LIMIT) :: ClientEvent<PropType.Report>
+
 -- effects
 Module.VFXReplicated = newServerEvent("VFXReplicated", VFXType.Message) :: ServerEvent<VFXType.Message>
 -- only for what a player's own machine does to their own avatar, the server passes it on to everybody else
@@ -280,6 +346,27 @@ Module.GetServers =
 	newClientFunction("GetServers", Type.none, isServerListings, REQUEST_LIMIT) :: ClientFunction<{ ServerListing }, nil>
 -- a teleport that was let through can still fall over on its way, this is why it did
 Module.TeleportFailed = newServerEvent("TeleportFailed", Type.string) :: ServerEvent<string>
+-- the owner of a private server says if its players fight: what's sent is what's wanted, so two presses can't undo
+-- each other. the answer is what the server plays by from then
+Module.SetServerPVP =
+	newClientFunction("SetServerPVP", Type.boolean, Type.boolean, TOGGLE_LIMIT, true) :: ClientFunction<boolean, boolean>
+
+-- codes
+-- what was typed into the box, as it was typed. the answer is what it paid, an error is the line to read instead
+Module.RedeemCode =
+	newClientFunction("RedeemCode", isCodeText, EconomyType.Balance, CODE_LIMIT, true) :: ClientFunction<number, string>
+
+-- alerts
+-- a line the town has for the player: whoever is sent one is shown it, who that is was the server's to pick
+Module.Alert = newServerEvent("Alert", Type.string) :: ServerEvent<string>
+
+-- jobs
+-- the shift of the player the way the server has it, nil once there's none. it's sent unasked as well: a job ends by
+-- itself. what the two below are answered with is the next one of these
+Module.JobChanged = newServerEvent("JobChanged", Type.optional(JobType.JobShift)) :: ServerEvent<JobShift?>
+-- a yes or a no to the card that's up
+Module.AnswerJob = newClientEvent("AnswerJob", Type.boolean, INPUT_LIMIT) :: ClientEvent<boolean>
+Module.RetireJob = newClientEvent("RetireJob", Type.none, INPUT_LIMIT) :: ClientEvent<nil>
 
 Module.list = function(): { Remote }
 	return table.freeze(table.clone(Remotes))

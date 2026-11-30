@@ -9,8 +9,8 @@ local ModeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Mode")
 local PseudoEnum = require("@game/ReplicatedStorage/Generated/PseudoEnum")
 -- Components
 local Boundary = require("@self/Boundary")
-local HUD = require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Component/HUD")
 -- Hooks
+local useIsPVP = require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Hook/useIsPVP")
 -- Contexts
 local AppBootPhaseContext = require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Context/App/BootPhase")
 local AppIsCameraModeAvailableContext =
@@ -24,6 +24,7 @@ local AppPanelContext = require("@game/StarterPlayer/StarterPlayerScripts/Client
 local AppScreenContext = require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Context/App/Screen")
 -- Types
 local AppTypes = require("@self/Types")
+local HUDTypes = require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Component/HUD/Types")
 type BootPhase = AppBootPhaseContext.BootPhase
 type PanelId = AppPanelContext.PanelId
 export type Container = AppTypes.Container
@@ -71,6 +72,8 @@ return function(props: Properties)
 	local isCameraModeAvailable = React.useContext(AppIsCameraModeAvailableContext)
 	local isInResidence = React.useContext(AppIsInResidenceContext)
 	local isGameplayHudVisible = React.useContext(AppIsGameplayHudVisibleContext)
+	-- the server of a place may change its mind about it while the hud is up
+	local isPVP = useIsPVP()
 
 	local registry = props.Registry
 	local function contain(layerId: Layer, id: string, container: Container, resetKey: any?): React.ReactNode
@@ -123,14 +126,14 @@ return function(props: Properties)
 		props,
 		{
 			HUD = isGameplayHudVisible and e(
-				HUD,
+				registry.HUD,
 				{
 					Size = UDim2.fromScale(1, 1),
 					ZIndex = 1,
 					IsBuildVisible = isInResidence,
 					IsCameraMode = isCameraMode,
 					IsCameraHidden = not isCameraModeAvailable,
-					IsHealthVisible = ModeDefinition.getIfPVPEnabled(),
+					IsHealthVisible = isPVP,
 					IsEnergyVisible = ModeDefinition.getIfEnergyEnabled(),
 					OnClick = function(menuId: PseudoEnum.MenuId)
 						props.OnAction({
@@ -138,7 +141,7 @@ return function(props: Properties)
 							MenuId = menuId,
 						})
 					end,
-				} :: HUD.Properties
+				} :: HUDTypes.Properties
 			),
 			Panels = e(layer, {
 				ZIndex = 2,

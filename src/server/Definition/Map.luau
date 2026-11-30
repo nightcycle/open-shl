@@ -1,56 +1,27 @@
 --!strict
 -- Services
-local CollectionService = game:GetService("CollectionService")
-local Workspace = game:GetService("Workspace")
 -- Packages
 local Type = require("@game/ReplicatedStorage/Packages/Type")
-local TypeUnionLib = require("@game/ReplicatedStorage/Packages/TypeUnionLib")
-local Result = TypeUnionLib.Result
 -- Modules
+local MapDefinition = require("@game/ReplicatedStorage/Shared/Definition/Map")
 -- Types
-type Result<V, E> = TypeUnionLib.Result<V, E>
-export type Validator = (value: unknown) -> (boolean, string?)
--- what a map marks for the server to run. _Signature is never set, it only carries the class of what wears the tag
-export type Tag<I> = {
-	Name: string,
-	ClassName: string,
-	_Signature: (I) -> (),
-}
--- what a tagged instance says about itself. _Signature is never set, it only carries the type of the value
-export type Attribute<V> = {
-	Name: string,
-	Validator: Validator,
-	_Signature: (V) -> (),
-}
+export type Validator = MapDefinition.Validator
+export type Tag<I> = MapDefinition.Tag<I>
+export type Attribute<V> = MapDefinition.Attribute<V>
+-- a side of a part, by the name the engine has for it
+type Face = "Top" | "Bottom" | "Left" | "Right" | "Front" | "Back"
 -- Constants
 -- Variables
-local Names: { [string]: true } = {}
 -- References
 -- Private Functions
-local function newTag(name: string, className: string): any
-	assert(not Names[name], `duplicate tag "{name}"`)
-	Names[name] = true
-	return table.freeze({
-		Name = name,
-		ClassName = className,
-	})
-end
-
-local function newAttribute(name: string, validator: Validator): any
-	assert(not Names[name], `duplicate attribute "{name}"`)
-	Names[name] = true
-	return table.freeze({
-		Name = name,
-		Validator = validator,
-	})
-end
+local newTag = MapDefinition.newTag
+local newAttribute = MapDefinition.newAttribute
 -- Class
+-- what a map marks for the server to run, next to the marks both sides read
 local Module = {}
 
 -- the bulb of a street light, it holds the light it shines with
 Module.StreetLamp = newTag("StreetLamp", "BasePart") :: Tag<BasePart>
--- the window panes of a building along with the colors they light up in
-Module.NightWindows = newTag("NightWindows", "Model") :: Tag<Model>
 Module.Uniform = newTag("Uniform", "Model") :: Tag<Model>
 Module.Hazard = newTag("Hazard", "BasePart") :: Tag<BasePart>
 Module.Beacon = newTag("Beacon", "BasePart") :: Tag<BasePart>
@@ -60,35 +31,85 @@ Module.Reactor = newTag("Reactor", "Model") :: Tag<Model>
 Module.Colorizer = newTag("Colorizer", "Model") :: Tag<Model>
 -- loose parts that players knock over, every so often they're back where they started
 Module.Rebuilt = newTag("Rebuilt", "Model") :: Tag<Model>
+-- a part that hands whoever steps on it the prop it's named after
+Module.PropPad = newTag("PropPad", "BasePart") :: Tag<BasePart>
+-- where somebody who's held is put as they come in, a model that holds its SpawnPoint
+Module.JailCell = newTag("JailCell", "Model") :: Tag<Model>
+-- whoever is held + gets further from it than its Radius is free
+Module.JailCenter = newTag("JailCenter", "BasePart") :: Tag<BasePart>
+-- + so is one that sets a foot on any part filed under it
+Module.Road = newTag("Road", "Folder") :: Tag<Folder>
+-- a pane only a hero or whoever holds the key walks through
+Module.HeroGate = newTag("HeroGate", "BasePart") :: Tag<BasePart>
+-- whoever is held + touches it is fair game from then on
+Module.Troublesome = newTag("Troublesome", "BasePart") :: Tag<BasePart>
+-- a building that's robbed: its vaults, its triggers + its doors are found inside of it
+Module.Bank = newTag("Bank", "Model") :: Tag<Model>
+-- a grid of beams that's lethal while it's lit
+Module.LaserGate = newTag("LaserGate", "Model") :: Tag<Model>
+-- where a body nobody plays comes out of the ground
+Module.ZombieSpawn = newTag("ZombieSpawn", "BasePart") :: Tag<BasePart>
+-- a part that takes whoever steps on it on for the job it's named after
+Module.JobPad = newTag("JobPad", "BasePart") :: Tag<BasePart>
+-- a pad that sets whoever steps on it down at the exit of the same id
+Module.Telepad = newTag("Telepad", "BasePart") :: Tag<BasePart>
+Module.TelepadExit = newTag("TelepadExit", "BasePart") :: Tag<BasePart>
+-- a door that fades out of the way for a while at a click on one of its buttons
+Module.ClickDoor = newTag("ClickDoor", "Model") :: Tag<Model>
+-- a screen that flickers through its pictures at a click
+Module.ImageCycle = newTag("ImageCycle", "BasePart") :: Tag<BasePart>
+-- a seat that puts one of its pictures on the face of whoever sits down
+Module.FaceSwap = newTag("FaceSwap", "Seat") :: Tag<Seat>
+
+-- where an avatar comes into the world
+Module.Spawn = newTag("Spawn", "SpawnLocation") :: Tag<SpawnLocation>
+Module.PlayArea = MapDefinition.PlayArea
+Module.Water = MapDefinition.Water
+Module.IntroCamera = MapDefinition.IntroCamera
+Module.NightWindows = MapDefinition.NightWindows
+Module.DisasterTarget = MapDefinition.DisasterTarget
+Module.LaserBeam = MapDefinition.LaserBeam
+Module.VaultDoor = MapDefinition.VaultDoor
 
 Module.UniformId = newAttribute("UniformId", Type.string) :: Attribute<string>
 Module.GateId = newAttribute("GateId", Type.string) :: Attribute<string>
 -- seconds, a beacon without one blinks at the pace of the rest
 Module.CycleLength = newAttribute("CycleLength", Type.optional(Type.numberPositive)) :: Attribute<number?>
+-- the id of a prop or what its hotbar calls it
+Module.PropId = newAttribute("PropId", Type.string) :: Attribute<string>
+-- seconds a pad is out of stock for once it handed one out, it never is without
+Module.RestockDuration = newAttribute("RestockDuration", Type.optional(Type.numberPositive)) :: Attribute<number?>
+-- studs from the center of a jail to where it lets go
+Module.Radius = newAttribute("Radius", Type.numberPositive) :: Attribute<number>
+Module.JobId = newAttribute("JobId", Type.string) :: Attribute<string>
+-- a pad + the exit it leads to share one
+Module.TelepadId = newAttribute("TelepadId", Type.string) :: Attribute<string>
+-- seconds a door takes to fade + seconds it stays out of the way, + how see-through it is meanwhile
+Module.FadeDuration = newAttribute("FadeDuration", Type.numberPositive) :: Attribute<number>
+Module.OpenDuration = newAttribute("OpenDuration", Type.numberPositive) :: Attribute<number>
+Module.OpenTransparency = newAttribute("OpenTransparency", Type.numberConstrained(0, 1)) :: Attribute<number>
+-- files under asset/image with commas between them, in the order they're shown
+Module.ImageKeys = newAttribute("ImageKeys", Type.string) :: Attribute<string>
+-- the side of the screen the picture is on
+Module.ImageFace =
+	newAttribute("ImageFace", Type.literal("Top", "Bottom", "Left", "Right", "Front", "Back")) :: Attribute<Face>
+-- seconds a picture is up for + seconds the whole run takes
+Module.ImageInterval = newAttribute("ImageInterval", Type.numberPositive) :: Attribute<number>
+Module.ImageDuration = newAttribute("ImageDuration", Type.numberPositive) :: Attribute<number>
+Module.DisasterId = MapDefinition.DisasterId
+Module.SweepDuration = MapDefinition.SweepDuration
+Module.SweepFrom = MapDefinition.SweepFrom
+Module.SweepTo = MapDefinition.SweepTo
+Module.SweepPace = MapDefinition.SweepPace
+Module.Slide = MapDefinition.Slide
+Module.ClosedPivot = MapDefinition.ClosedPivot
+Module.IsOpen = MapDefinition.IsOpen
+Module.ChangedAt = MapDefinition.ChangedAt
+Module.SlideDuration = MapDefinition.SlideDuration
 
--- only what's in the world counts, a tagged template that waits in storage isn't run
-Module.list = function<I>(tag: Tag<I>): { I }
-	local out: { I } = {}
-	for _, inst in CollectionService:GetTagged(tag.Name) do
-		if not inst:IsDescendantOf(Workspace) then
-			continue
-		end
-		if not inst:IsA(tag.ClassName) then
-			warn(`{inst:GetFullName()} is tagged "{tag.Name}" but isn't a {tag.ClassName}`)
-			continue
-		end
-		table.insert(out, inst :: any)
-	end
-	return out
-end
-
-Module.get = function<V>(inst: Instance, attribute: Attribute<V>): Result<V, string>
-	local value = inst:GetAttribute(attribute.Name)
-	local success, msg = attribute.Validator(value)
-	if not success then
-		return Result.err(`bad "{attribute.Name}" on {inst:GetFullName()}: {msg}`)
-	end
-	return Result.ok(value :: any)
-end
+Module.list = MapDefinition.list
+Module.observe = MapDefinition.observe
+Module.get = MapDefinition.get
+Module.set = MapDefinition.set
 
 return Module

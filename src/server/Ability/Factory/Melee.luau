@@ -4,6 +4,7 @@
 -- Modules
 local AbilityBuilder = require("@game/ReplicatedStorage/Shared/Ability/Builder")
 local Attack = require("@game/ServerScriptService/Server/VFX/Library/Attack")
+local BodyUtil = require("@game/ReplicatedStorage/Shared/Util/Body")
 local ClientVFXDefinition = require("@game/ReplicatedStorage/Shared/Definition/ClientVFX")
 local MeleeFactory = require("@game/ReplicatedStorage/Shared/Ability/Factory/Melee")
 local PowerDefinition = require("@game/ReplicatedStorage/Shared/Definition/Power")
@@ -46,16 +47,30 @@ Module.new = function(ability: MeleeFactory.Ability): AbilityBuilder.ServerBuild
 			if not hit or targets[hit.Target] or not hit.Target:FindFirstChildWhichIsA("Humanoid") then
 				return false
 			end
+			-- a swing that's had its fill of them takes no more, whatever the client makes of it
+			if shared.MaxTargets then
+				local targetCount = 0
+				for _ in targets do
+					targetCount += 1
+				end
+				if targetCount >= shared.MaxTargets then
+					return false
+				end
+			end
 			targets[hit.Target] = true
 			return context.VFX.fire(Reach, {
-				Position = hit.Target:GetPivot().Position,
+				Position = BodyUtil.getAimPosition(hit.Target, context.Character:GetPivot().Position),
 				Range = shared.Reach + REACH_TOLERANCE,
 			})
 		end)
 		:On(bindings.Hit, function(context: ServerContext)
 			local hit = context.read(bindings.Hit)
 			if hit then
-				context.VFX.fire(Attack, { Target = hit.Target, Amount = power.Damage })
+				context.VFX.fire(Attack, {
+					Target = hit.Target,
+					Amount = power.Damage,
+					Origin = context.Character:GetPivot().Position,
+				})
 			end
 		end)
 
@@ -66,6 +81,17 @@ Module.new = function(ability: MeleeFactory.Ability): AbilityBuilder.ServerBuild
 			ClientVFXDefinition.Prop,
 			function(context: ServerContext): ClientVFXType.Prop
 				return MeleeFactory.getProp(prop, context.Color)
+			end,
+			{ Audience = "Others" }
+		)
+	end
+	local streaks: { ClientVFXType.Streak } = shared.Streaks or {}
+	for _, streak in streaks do
+		builder = builder:RunClient(
+			bindings.Hold,
+			ClientVFXDefinition.Streak,
+			function(context: ServerContext): ClientVFXType.Streak
+				return MeleeFactory.getStreak(streak, context.Color)
 			end,
 			{ Audience = "Others" }
 		)

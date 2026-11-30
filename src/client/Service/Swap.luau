@@ -117,6 +117,10 @@ local function start(self: SwapService)
 	if humanoid.Health <= 0 or AttributeDefinition.get(avatar, AttributeDefinition.IsDead) then
 		return
 	end
+	-- one that's held is whoever the server dressed it as until it got away, the swap would be turned down
+	if AttributeDefinition.get(avatar, AttributeDefinition.IsJailed) then
+		return
+	end
 	local identity = characterOpt.Value.Identities[SessionService:GetActiveIdentityKey()]
 	if not identity then
 		return
@@ -126,7 +130,8 @@ local function start(self: SwapService)
 
 	local swap: Swap = {
 		Avatar = avatar,
-		Track = getTrack(self, humanoid, definition.AnimationId),
+		-- a game that swaps without a move has nothing to load
+		Track = if definition.AnimationId then getTrack(self, humanoid, definition.AnimationId) else nil,
 	}
 	self._Swap = swap
 	-- the way out is set before anything is taken, the hotbar + the button come back whatever happens below

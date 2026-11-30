@@ -1,3 +1,350 @@
-# superhero-life
+# open-shl: Superhero Life
 
-## Getting Started
+An open-source modernization of the Roblox games **Superhero Life**, **Superhero Life II** and **Superhero Life III**.
+One codebase, written in strict [Luau](https://luau.org), builds all three games.
+
+This README is for anyone who wants to work on the code, including people new to Roblox programming and AI coding
+agents. Read [How the project fits together](#how-the-project-fits-together) first, then
+[Getting started](#getting-started). If you want to fix a bug, [Contributing a bug fix](#contributing-a-bug-fix) says
+what a pull request needs.
+
+## How the project fits together
+
+- **The game isn't edited in Roblox Studio.** The code lives in files in this repository. [Rojo](https://rojo.space)
+  turns those files into a Roblox place file (`.rbxl`), or syncs them into a Studio session while you work. Changes
+  made inside Studio are not saved back to the files.
+- **One codebase builds three games.** Three build variables decide what a build is:
+  - `GAME`: `shl1`, `shl2` (the default) or `shl3`.
+  - `MODE`: `combat` (the default), `roleplay` or `private-server`.
+  - `MAP`: which map is mounted, a folder under `lib/map`.
+- **[deploy.yml](deploy.yml) lists the six real places** and the variables each one is built with: SHL2's root,
+  roleplay and private-server places, SHL3's root and roleplay places, and SHL1's root place.
+- **The build writes those variables into `Generated/BUILD_CONFIG.luau`.** Code finds out which game it's in only
+  through `Shared/Definition/Game`. Every place holds the code of all three games, but each module only ever loads its
+  own game's parts (see [Code for more than one game](#code-for-more-than-one-game)).
+
+Where each folder ends up in the place:
+
+| Folder in the repository | Where it is in the place | Runs on |
+| --- | --- | --- |
+| `src/server` | `ServerScriptService.Server` | the server |
+| `src/client` | `StarterPlayer.StarterPlayerScripts.Client` | each player's device |
+| `src/shared` | `ReplicatedStorage.Shared` | both |
+| `Packages`, `DevPackages` | `ReplicatedStorage.Packages`, `ReplicatedStorage.DevPackages` | both (installed by Wally) |
+| `Generated` | `ReplicatedStorage.Generated` | both (written by scripts, never edited by hand) |
+| `data/shl-N` | `ServerScriptService.Data` | the server |
+| `lib/...` | the map, characters, props, scenes, lighting and terrain of the game being built | |
+
+## Getting started
+
+### What you need
+
+- **Roblox Studio** with the **Rojo** plugin, version 7.7 to match [rokit.toml](rokit.toml).
+- **Git**. On Windows, use **Git Bash**: every script here is a `sh` script. Windows is the tested setup, and CI runs on
+  it too; some tools in `rokit.toml` may only ship Windows builds.
+- **[Rokit](https://github.com/rojo-rbx/rokit)**, which installs the project's other tools at the versions pinned in
+  [rokit.toml](rokit.toml): Rojo, Lune (runs the `.lune.luau` scripts), Wally (packages), StyLua (formatting), Selene
+  (linting), luau-lsp (type checking), asphalt (assets) and a few more.
+- Recommended: **VS Code** with the **Luau Language Server** extension, and the **UI Labs** Studio plugin to view UI
+  stories.
+
+### First build
+
+```sh
+git clone https://github.com/nightcycle/open-shl.git
+cd open-shl
+rokit install
+sh scripts/proj/init.sh
+```
+
+`init.sh` writes the project file, generates code, installs packages, prepares the images and sounds for Studio,
+formats the code and builds `project.rbxl`. With no variables set, that's SHL2's combat place.
+
+Then:
+
+1. Open `project.rbxl` in Studio.
+2. Run `rojo serve` in a terminal and press **Connect** in the Rojo plugin. From now on, a saved file shows up in
+   Studio.
+3. Press **Play**. The Output window should show `[boot] server ok (shl2)` and `[boot] client ok (shl2)`. A line saying
+   saves are kept in memory only is normal: an unpublished place has no data stores.
+
+Local work needs no keys. [.env.example](.env.example) lists the ones maintainers use; if you ever need one, copy it to
+`.env`, which git ignores. Never commit `.env`.
+
+### Building another game or place
+
+```sh
+eval "$(UNIVERSE=shl3 PLACE=root lune run scripts/proj/env.lune.luau)"
+sh scripts/proj/init.sh
+```
+
+The first line sets, for this terminal only, every variable [deploy.yml](deploy.yml) builds that place with. The second
+builds `project.rbxl` as that place. Restart `rojo serve` after switching. Universes are `shl1`, `shl2` and `shl3`;
+places are the names under each universe in `deploy.yml` (`root`, `roleplay`, `private-server`).
+
+### Build switches
+
+Set any of these in the terminal before a build, for example `TESTS_ENABLED=true sh scripts/proj/init.sh`.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `GAME` | `shl2` | Which game is built. |
+| `MODE` | `combat` | Which mode the place plays. |
+| `MAP` | `roblox-city` | The folder mounted from `lib/map`, `lib/lighting` and `lib/terrain`. |
+| `PVP_ENABLED`, `ENERGY_ENABLED`, `QUESTS_ENABLED`, `MODE_SELECT_ENABLED` | on in `combat`, off otherwise | Combat rules a place can override. |
+| `TESTS_ENABLED` | `false` | The server runs every spec before it starts and prints `[test] N passed, M failed`. |
+| `STORIES_ENABLED` | `true` locally, `false` in published places | Keeps the UI Labs stories and the specs in the build. |
+| `HARNESS_ENABLED` | follows `STORIES_ENABLED`; always off when published | A dev-only bridge AI agents use to drive a running game. |
+| `SUIT_GLITCH_ENABLED` | `true` in SHL2 only | SHL2's suit glitch: either identity can wear items made for the other. |
+
+## Project layout
+
+```text
+src/
+  client/    runs on each player's device: services, the React UI, client halves of abilities, props and effects
+  server/    runs on the server: services, saves, imports from the old games, server halves
+  shared/    required by both sides: definitions, types, utilities, shared halves
+lib/         models: maps, characters and clothing, props, scenes, lighting, terrain (a folder per game)
+data/        data tables the server reads, a folder per game
+asset/       images, sounds and animations, named for the code by asphalt (Generated/Image, Audio, Animation)
+scripts/     proj/ builds, ci/ checks, cd/ publishes, util/ one-off tools
+.github/     ci.yml checks every push and pull request, cd.yml publishes
+deploy.yml   the places that are published and how each is built
+```
+
+Inside `src/client`, `src/server` and `src/shared`:
+
+| Folder | What's in it |
+| --- | --- |
+| `Service/` | The systems that run the game, one module or folder each. Started in order by `Definition/Service.luau` on each side. |
+| `Definition/` | Rules and data written as tables: items, prices, remotes, transitions. No state. |
+| `Type/` | Types, and validators that check values at runtime. |
+| `Util/` | Small helpers with no state. |
+| `React/` (client) | UI components, contexts and hooks. |
+| `Ability/`, `Prop/`, `VFX/` | Powers, held items and effects, each split into client, server and shared halves. |
+| `Builder/`, `Constructor/` (shared) | Ways to build complex values step by step. |
+| `Harness/` | The dev-only bridge for agents. Never in a published place. |
+
+### Where to find things
+
+| To change... | Look in |
+| --- | --- |
+| a power | `src/{shared,server,client}/Ability`, its row in `shared/Definition/Power`, its sounds and animations in `shared/Definition/VFXAsset` |
+| a menu or the HUD | `src/client/React/Component/<Name>` and the story beside it |
+| what a client may ask the server for | `shared/Definition/Remote.luau` |
+| items, clothing, the character creator | `lib/character/shl-N`, `shared/Definition/Appearance`, `shared/Definition/CharacterEditor` |
+| prices, game passes, products | `shared/Definition/Product` |
+| what's saved for a player | `server/Definition/Store`, `server/Service/Session` |
+| importing saves from the old games | `server/Service/LegacyImport` |
+| which features a game has | `FEATURES` in `shared/Definition/Game.luau` |
+| the order services start in | `Definition/Service.luau` in `src/server` and in `src/client` |
+| the map | `lib/map/<map>` |
+| images, sounds, animations | `asset/` and [asphalt.toml](asphalt.toml) |
+
+## Writing code
+
+### Every file
+
+Every module starts with `--!strict` and these section comments, in this order, even when a section is empty:
+
+```lua
+--!strict
+-- Services
+local Players = game:GetService("Players")
+-- Packages
+local ServiceLocker = require("@game/ReplicatedStorage/Packages/ServiceLocker")
+-- Modules
+local GameDefinition = require("@game/ReplicatedStorage/Shared/Definition/Game")
+-- Types
+local CombatType = require("@game/ReplicatedStorage/Shared/Type/Combat")
+type TeamId = CombatType.TeamId
+-- Constants
+-- Variables
+-- References
+-- Private Functions
+-- Class
+```
+
+- **Requires are paths in the place**, starting at `@game`: `@game/ReplicatedStorage/Shared/...`. A module requires its
+  own children as `@self/<Child>`.
+- **Names**: PascalCase for modules, folders and types; camelCase for local variables and functions; UPPER_SNAKE_CASE
+  for constants; a leading underscore for private fields (`_Connections`).
+- **Comments** are short, lower-case sentences that say why something is the way it is, or what a value means. Write
+  them like the ones around them. If your change makes a comment wrong, fix the comment.
+- **Match the code around your change**, even where you'd write it differently. StyLua sets the formatting (tabs, 120
+  columns, sorted requires); Selene and luau-lsp catch the rest.
+
+### Services
+
+A service is a module that returns `ServiceLocker(init, destroy)`. Look at
+[src/server/Service/Alert.luau](src/server/Service/Alert.luau) for a short one.
+
+- `init` builds the service, with `IsInitialized = true`. `destroy` disconnects and clears everything.
+- A method asserts that every service it uses is initialized before it uses it:
+  `assert(TeamService.IsInitialized, "the team service isn't initialized")`.
+- A new service gets an entry in `Definition/Service.luau` on its side. Services start top to bottom, so put it below
+  the ones it needs. `IsFeatured = FEATURES.<Name>` leaves it out of the games that don't have that feature.
+
+### Client and server
+
+- Every remote is declared in [src/shared/Definition/Remote.luau](src/shared/Definition/Remote.luau), with a validator
+  for what it carries and a rate limit.
+- The server never trusts a client. Check every value a client sends, and decide on the server what happens: damage,
+  money, what's saved.
+
+### Code for more than one game
+
+Shared code runs in all three games. When the games need to differ:
+
+- **A whole module differs**: make it a folder. Its `init.luau` picks the game's version with `GameDefinition.pick`,
+  and `SHL1.luau`, `SHL2.luau` and `SHL3.luau` sit beside it. Only the built game's file is ever required.
+
+  ```lua
+  local CATALOGUE = GameDefinition.pick({
+  	shl1 = function()
+  		return require("@self/SHL1")
+  	end,
+  	shl2 = function()
+  		return require("@self/SHL2")
+  	end,
+  	shl3 = function()
+  		return require("@self/SHL3")
+  	end,
+  })
+  ```
+
+- **One value differs**: `GameDefinition.tune(default, { shl3 = otherValue })`.
+- **A game has a feature or not**: `GameDefinition.FEATURES.<Name>`.
+- **Models, data and assets**: a folder per game, named `shl-1`, `shl-2` and `shl-3`. What several games use goes in
+  `core`.
+- **Numbers like damage, prices and cooldowns** come from the old games. Don't change them unless that's the bug.
+
+### Other house rules
+
+- A module that only one other module requires becomes that module's child: turn the parent into a folder with an
+  `init.luau` and put the child inside.
+- A UI Labs story sits in the folder of what it shows (`AlertStrip/init.luau` + `AlertStrip/AlertStrip.story.luau`), not
+  beside it.
+- Builders don't change: every method returns a new builder, so calls chain.
+- **Never edit `Generated/`.** `PseudoEnum.luau` comes from [pseudo-enum.toml](pseudo-enum.toml), `BUILD_CONFIG.luau`
+  from the build variables, and `Image`, `Audio` and `Animation` from [asphalt.toml](asphalt.toml). `init.sh` writes
+  all of them again.
+- **Saves**: every game saves its players to the `PlayerSave` data store. Never rename a data store, a key or a field
+  players already have. Changing what a save holds means a new save version with a step that brings old saves forward
+  (`server/Definition/Store`). The old games' data stores are only ever read, to bring a player's save over once.
+- **Assets**: add the file under `asset/` and asphalt names it in `Generated/`. Uploading is the maintainers' job. An
+  animation only plays in games owned by whoever uploaded it, so SHL1 and SHL2 (a user's games) and SHL3 (a group's)
+  use different uploads; [asphalt.toml](asphalt.toml) explains how.
+
+## Checking your work
+
+| Check | Command | Passes when |
+| --- | --- | --- |
+| Formatting | `stylua src scripts` | it changes nothing (`stylua --check src scripts`) |
+| Lint | `sh scripts/ci/lint.sh` | 0 errors, 0 warnings |
+| Types | `sh scripts/ci/analyze.sh` | no errors. The first run downloads Roblox's type definitions. It checks the game the terminal is set to, so switch games and run it again for each game you touched. |
+| Specs | `TESTS_ENABLED=true sh scripts/proj/init.sh`, then open `project.rbxl` and press Play | the Output shows `[test] N passed, 0 failed` |
+| Every place builds | `DRY_RUN=true lune run scripts/cd/publish.lune.luau`, then `lune run scripts/ci/check-place.lune.luau build/<universe>/<place>.rbxl` for each place | 6 places built, 0 published, and `nothing wrong` for each |
+
+Never run the publish script without `DRY_RUN=true`.
+
+**Specs** are tests. A spec is a module named after what it tests, with `.spec` added, in the same folder:
+`Allowance/Allowance.spec.luau` tests `Allowance`. It returns a table of SimpleTest scenarios (a Wally package); read
+[src/server/Service/Allowance/Allowance.spec.luau](src/server/Service/Allowance/Allowance.spec.luau) to see one. When each
+game needs its own tests, the spec is a folder with an `init.luau` and `SHL1.luau`, `SHL2.luau` and `SHL3.luau`, like
+[src/server/Service/LegacyImport/LegacyImport.spec](src/server/Service/LegacyImport/LegacyImport.spec). A spec that has
+nothing to test in the built game returns an empty table.
+
+CI runs the lint, the type check and the build of every place on every push and pull request.
+
+## For AI agents
+
+- Read this README, then the code around your change, and write like that code.
+- To see a change running in Studio, follow [.claude/skills/studio-check/SKILL.md](.claude/skills/studio-check/SKILL.md).
+  It explains how to build a place in a copy, open it, and drive it through the harness.
+- Rules that always apply:
+  - **Never publish or upload.** Run the publish script only with `DRY_RUN=true`. Never run `asphalt sync cloud`.
+  - **Never read, print or commit `.env`.** Keys stay in it.
+  - **`staging/` holds real players' data** downloaded from the games' data stores. Never commit it, and never copy its
+    values (user ids, names, characters) into code, specs, logs, issues or chat.
+  - **The old place files** (`Superhero Life*.rbxl`, `SHL3 Big Map.rbxl`) may be in a maintainer's copy. They contain
+    backdoor scripts: never open them in Studio, and read them only through Lune scripts.
+  - **Leave other people's work alone.** Don't touch Studio windows you didn't open. A running `rojo serve` reads
+    `default.project.json`, `sourcemap.json` and `Generated/`, so build other games or places in a copy, the way the
+    studio-check skill does.
+  - **Report what you checked.** Say which checks you ran and which you didn't. Don't say something works in the game
+    unless you saw it run.
+
+## Contributing a bug fix
+
+Bug fixes are welcome. Keeping a pull request to one bug, and showing how you tested it, is what gets it merged
+quickly.
+
+### Before you start
+
+- Search the open issues and pull requests. If nobody has reported the bug, open an issue.
+- Reproduce the bug and write down:
+  - which game: SHL1, SHL2 or SHL3;
+  - which place: root (combat), roleplay or a private server;
+  - the steps, what happens, and what should happen;
+  - any lines from the Output window.
+
+### Making the fix
+
+1. Fork the repository and branch from `main`: `git checkout -b fix/<short-name>`.
+2. Find the cause and fix it with the smallest change you can. Don't rename, reformat or refactor code the fix doesn't
+   need: the reviewer has to be able to see the fix.
+3. Think about all three games. Shared code runs in each of them. If the bug is in one game only, fix it in that game's
+   `SHL<N>.luau`, with `GameDefinition.tune` or behind a feature, and check that the other games behave as before.
+4. If the bug can be shown without a player, add a spec that fails before your fix and passes after it.
+5. Run every check in [Checking your work](#checking-your-work), for each game your change touches.
+6. Write a short, lower-case commit message that says what the game does now, for example
+   `shl1 cuts a name at the length of a chat line`.
+
+### Opening the pull request
+
+Open it against `main` and fill in this template:
+
+```markdown
+## What was wrong
+<!-- one or two sentences -->
+
+## How to reproduce
+Game: SHL1 / SHL2 / SHL3
+Place: root / roleplay / private server
+Steps:
+1.
+
+## Cause
+<!-- what in the code made it happen -->
+
+## Fix
+<!-- what you changed and why that fixes it -->
+
+## Games affected
+- [ ] SHL1
+- [ ] SHL2
+- [ ] SHL3
+
+## How I tested it
+- [ ] stylua, selene and analyze pass
+- [ ] specs: N passed, 0 failed
+- [ ] every place builds (`DRY_RUN=true` publish + check-place)
+- [ ] seen in Studio: <!-- what you did and what you saw; a screenshot for anything on screen -->
+```
+
+### What gets a pull request sent back
+
+- It changes a data store, a save key or field, a remote's name, or how saves from the old games are imported, without
+  an issue that agreed on it first.
+- It includes `.env`, `Generated/`, a `.rbxl` file, `staging/`, `sourcemap.json`, a `*.project.json` or changes to
+  `asphalt.lock.toml`.
+- It mixes the fix with unrelated changes.
+- CI fails.
+- It changes a number from the old games that isn't the bug.
+
+Merging a fix doesn't put it in the live games: maintainers publish from the `production` branch.
+
+## License
+
+[Apache License 2.0](LICENSE).

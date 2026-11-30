@@ -12,6 +12,9 @@ local Result = TypeUnionLib.Result
 -- Modules
 local AttributeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Attribute")
 local BUILD_CONFIG = require("@game/ReplicatedStorage/Generated/BUILD_CONFIG")
+local CombatDefinition = require("@game/ReplicatedStorage/Shared/Definition/Combat")
+local Flow = require("@self/Flow")
+local GameDefinition = require("@game/ReplicatedStorage/Shared/Definition/Game")
 local PseudoEnum = require("@game/ReplicatedStorage/Generated/PseudoEnum")
 local SessionService = require("@game/StarterPlayer/StarterPlayerScripts/Client/Service/Session")
 -- Types
@@ -19,10 +22,13 @@ local ShellType = require("@self/Types")
 local TutorialType = require("@game/ReplicatedStorage/Shared/Type/Tutorial")
 type Result<V, E> = TypeUnionLib.Result<V, E>
 type Signal<T...> = Signal.Signal<T...>
+type MenuRefusal = SessionService.MenuRefusal
 export type BootPhase = ShellType.BootPhase
 export type Screen = ShellType.Screen
 export type ScreenType = ShellType.ScreenType
 export type PanelId = ShellType.PanelId
+type Stop = ShellType.Stop
+type MenuAction = ShellType.MenuAction
 export type Trigger = TutorialType.Trigger
 -- swapped for a new frozen table on every change
 type State = {
@@ -33,6 +39,10 @@ type State = {
 	IsInResidence: boolean,
 	IsBackpackLocked: boolean,
 	IsGameplayHudVisible: boolean,
+	-- the player put the hud away themselves: the game goes on under it, with nothing drawn over the picture
+	IsHudHidden: boolean,
+	-- nobody else has a name over their head on this screen
+	AreNamesHidden: boolean,
 }
 type ShellServiceImpl = {
 	__index: ShellServiceImpl,
@@ -43,6 +53,8 @@ type ShellServiceImpl = {
 	GetIsCameraModeAvailable: (self: ShellService) -> boolean,
 	GetIsInResidence: (self: ShellService) -> boolean,
 	GetIsGameplayHudVisible: (self: ShellService) -> boolean,
+	GetIsHudHidden: (self: ShellService) -> boolean,
+	GetAreNamesHidden: (self: ShellService) -> boolean,
 	FinishBootPhase: (self: ShellService, bootPhase: BootPhase) -> (),
 	SetServerBrowserOpen: (self: ShellService, isOpen: boolean) -> (),
 	OpenScreen: (self: ShellService, screen: Screen) -> Result<true, string>,
@@ -53,6 +65,9 @@ type ShellServiceImpl = {
 	SetCameraMode: (self: ShellService, isCameraMode: boolean) -> Result<true, string>,
 	SetIsInResidence: (self: ShellService, isInResidence: boolean) -> (),
 	SetBackpackLocked: (self: ShellService, isLocked: boolean) -> (),
+	-- only a hud that's up can be put away. it's back once it goes for any other reason
+	SetHudHidden: (self: ShellService, isHudHidden: boolean) -> Result<true, string>,
+	SetNamesHidden: (self: ShellService, areNamesHidden: boolean) -> (),
 	PressMenuButton: (self: ShellService, menuId: PseudoEnum.MenuId) -> (),
 	FireTutorialTrigger: (self: ShellService, trigger: Trigger) -> (),
 }
@@ -65,11 +80,14 @@ export type ShellService = typeof(setmetatable(
 		CameraModeChanged: Signal<boolean>,
 		ResidenceChanged: Signal<boolean>,
 		GameplayHudVisibleChanged: Signal<boolean>,
+		HudHiddenChanged: Signal<boolean>,
+		NamesHiddenChanged: Signal<boolean>,
 		SwapRequested: Signal<>, -- the hud's swap button was pressed, the swap is up to whoever listens
 		TutorialTriggered: Signal<Trigger>,
 		_State: State,
 		_IsCameraModeAvailable: boolean, -- the free camera is flown with a keyboard
 		_IsBackpackEnabled: boolean,
+		_IsHudCoreGuiEnabled: boolean,
 		_HasHudShown: boolean,
 		_Connections: { RBXScriptConnection },
 		_CleanUpCallbacks: { () -> () },
@@ -77,18 +95,21 @@ export type ShellService = typeof(setmetatable(
 	{} :: ShellServiceImpl
 ))
 -- Constants
-local PANEL_IDS: { [PseudoEnum.MenuId]: PanelId } = table.freeze({
-	Music = "Music",
-	Actions = "Actions",
-	Database = "Database",
-	Shop = "Shop",
-	Build = "Build",
-})
 local SCREEN_TRIGGERS: { [ScreenType]: Trigger } = table.freeze({
 	CharacterSelect = "CharactersOpened",
 	CharacterEditor = "EditorOpened",
 	ArtifactMenu = "ArtifactMenuOpened",
 })
+-- the phases the game that's built goes through on the way in, in order
+local STOPS: { Stop } = Flow.Stops
+-- the screen the boot ends on. a game without one ends on its hud, as whoever the server picked
+local FIRST_SCREEN: Screen? = Flow.FirstScreen
+-- where a button of the hud leads, one the game has no use for leads nowhere
+local MENU: { [PseudoEnum.MenuId]: MenuAction } = Flow.Menu
+-- what the engine is left to draw
+local CORE_GUIS: { Enum.CoreGuiType } = Flow.CoreGuis
+-- what of it comes + goes with the hud
+local HUD_CORE_GUIS: { Enum.CoreGuiType } = Flow.HudCoreGuis or table.freeze({})
 -- Variables
 -- References
 -- Private Functions
@@ -98,11 +119,29 @@ local function getIfModeSelectShown(): boolean
 		and not AttributeDefinition.get(Players.LocalPlayer, AttributeDefinition.IsModeChosen)
 end
 
+-- the next phase of the game that has something to show, the game itself after the last
 local function getNextBootPhase(bootPhase: BootPhase): BootPhase
-	if bootPhase == "Loading" then
-		return if getIfModeSelectShown() then "ModeSelect" else "Intro"
-	elseif bootPhase == "ModeSelect" or bootPhase == "ServerBrowser" then
-		return "Intro"
+	-- the browser is a side room of the mode screen, whoever leaves it goes on from there
+	local from: BootPhase = bootPhase
+	if bootPhase == "ServerBrowser" then
+		from = "ModeSelect"
+	end
+	local index: number? = nil
+	for i, stop in STOPS do
+		if stop == from then
+			index = i
+			break
+		end
+	end
+	if index then
+		for i = index + 1, #STOPS do
+			local stop: BootPhase = STOPS[i]
+			-- a mode is only picked by whoever came without one, every other phase is everybody's
+			local isShown = stop ~= "ModeSelect" or getIfModeSelectShown()
+			if isShown then
+				return stop
+			end
+		end
 	end
 	return "Playing"
 end
@@ -113,8 +152,10 @@ local function setState(self: ShellService, state: State)
 	state.IsGameplayHudVisible = state.BootPhase == "Playing" and state.Screen.Type == "None"
 	if not state.IsGameplayHudVisible then
 		state.IsCameraMode = false
+		-- a hud that went for a menu isn't one the player put away: it's all there once the menu is closed
+		state.IsHudHidden = false
 	end
-	if not state.IsGameplayHudVisible or state.IsCameraMode then
+	if not state.IsGameplayHudVisible or state.IsCameraMode or state.IsHudHidden then
 		state.Panel = nil
 	end
 	if state.Panel == "Build" and not state.IsInResidence then
@@ -123,10 +164,26 @@ local function setState(self: ShellService, state: State)
 	TableUtil.deepFreeze(state)
 	self._State = state
 
-	local isBackpackEnabled = state.IsGameplayHudVisible and not state.IsCameraMode and not state.IsBackpackLocked
+	-- whoever puts their hud away wants nothing of the engine's over the picture either
+	if previous.IsHudHidden ~= state.IsHudHidden then
+		for _, coreGuiType in CORE_GUIS do
+			StarterGui:SetCoreGuiEnabled(coreGuiType, not state.IsHudHidden)
+		end
+	end
+	local isBackpackEnabled = state.IsGameplayHudVisible
+		and not state.IsCameraMode
+		and not state.IsBackpackLocked
+		and not state.IsHudHidden
 	if self._IsBackpackEnabled ~= isBackpackEnabled then
 		self._IsBackpackEnabled = isBackpackEnabled
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, isBackpackEnabled)
+	end
+	local isHudCoreGuiEnabled = state.IsGameplayHudVisible and not state.IsCameraMode and not state.IsHudHidden
+	if self._IsHudCoreGuiEnabled ~= isHudCoreGuiEnabled then
+		self._IsHudCoreGuiEnabled = isHudCoreGuiEnabled
+		for _, coreGuiType in HUD_CORE_GUIS do
+			StarterGui:SetCoreGuiEnabled(coreGuiType, isHudCoreGuiEnabled)
+		end
 	end
 	if previous.IsGameplayHudVisible ~= state.IsGameplayHudVisible then
 		assert(SessionService.IsInitialized, `the session service isn't initialized`)
@@ -151,6 +208,12 @@ local function setState(self: ShellService, state: State)
 	end
 	if previous.IsGameplayHudVisible ~= state.IsGameplayHudVisible then
 		self.GameplayHudVisibleChanged:Fire(self._State.IsGameplayHudVisible)
+	end
+	if previous.IsHudHidden ~= state.IsHudHidden then
+		self.HudHiddenChanged:Fire(self._State.IsHudHidden)
+	end
+	if previous.AreNamesHidden ~= state.AreNamesHidden then
+		self.NamesHiddenChanged:Fire(self._State.AreNamesHidden)
 	end
 
 	if previous.BootPhase ~= state.BootPhase and state.BootPhase == "ModeSelect" then
@@ -200,12 +263,24 @@ function ShellService:GetIsGameplayHudVisible(): boolean
 	return self._State.IsGameplayHudVisible
 end
 
+function ShellService:GetIsHudHidden(): boolean
+	return self._State.IsHudHidden
+end
+
+function ShellService:GetAreNamesHidden(): boolean
+	return self._State.AreNamesHidden
+end
+
 function ShellService:FinishBootPhase(bootPhase: BootPhase)
 	if self._State.BootPhase ~= bootPhase then
 		return
 	end
 	local state = table.clone(self._State)
 	state.BootPhase = getNextBootPhase(bootPhase)
+	-- the boot is only left once. nothing could be opened during it, so there's no screen this takes the place of
+	if FIRST_SCREEN and bootPhase ~= "Playing" and state.BootPhase == "Playing" then
+		state.Screen = TableUtil.deepCopy(FIRST_SCREEN)
+	end
 	setState(self, state)
 end
 
@@ -245,7 +320,7 @@ function ShellService:CloseScreen()
 end
 
 function ShellService:OpenPanel(panelId: PanelId): Result<true, string>
-	if not self._State.IsGameplayHudVisible or self._State.IsCameraMode then
+	if not self._State.IsGameplayHudVisible or self._State.IsCameraMode or self._State.IsHudHidden then
 		return Result.err(`can't open "{panelId}" without the hud`)
 	end
 	if panelId == "Build" and not self._State.IsInResidence then
@@ -277,7 +352,9 @@ end
 
 function ShellService:SetCameraMode(isCameraMode: boolean): Result<true, string>
 	if isCameraMode then
-		if not self._IsCameraModeAvailable then
+		if not GameDefinition.FEATURES.CameraMode then
+			return Result.err(`the game has no camera mode`)
+		elseif not self._IsCameraModeAvailable then
 			return Result.err(`camera mode needs a keyboard`)
 		elseif not self._State.IsGameplayHudVisible then
 			return Result.err(`can't enter camera mode without the hud`)
@@ -309,33 +386,59 @@ function ShellService:SetBackpackLocked(isLocked: boolean)
 	setState(self, state)
 end
 
-function ShellService:PressMenuButton(menuId: PseudoEnum.MenuId)
-	if not self._State.IsGameplayHudVisible then
+function ShellService:SetHudHidden(isHudHidden: boolean): Result<true, string>
+	if isHudHidden and not self._State.IsGameplayHudVisible then
+		return Result.err(`can't put the hud away while it isn't up`)
+	end
+	if self._State.IsHudHidden ~= isHudHidden then
+		local state = table.clone(self._State)
+		state.IsHudHidden = isHudHidden
+		setState(self, state)
+	end
+	return Result.ok(true :: any) :: TypeUnionLib.Ok<true>
+end
+
+function ShellService:SetNamesHidden(areNamesHidden: boolean)
+	if self._State.AreNamesHidden == areNamesHidden then
 		return
 	end
-	if menuId == PseudoEnum.MenuId.Camera then
+	local state = table.clone(self._State)
+	state.AreNamesHidden = areNamesHidden
+	setState(self, state)
+end
+
+function ShellService:PressMenuButton(menuId: PseudoEnum.MenuId)
+	-- a hud that's put away has no button to press
+	if not self._State.IsGameplayHudVisible or self._State.IsHudHidden then
+		return
+	end
+	local action: MenuAction? = MENU[menuId]
+	if not action then
+		return
+	end
+	if action.Type == "CameraMode" then
 		self:SetCameraMode(not self._State.IsCameraMode)
 	elseif self._State.IsCameraMode then
 		return
-	elseif menuId == PseudoEnum.MenuId.Swap then
+	elseif action.Type == "Swap" then
 		self.SwapRequested:Fire()
-	elseif menuId == PseudoEnum.MenuId.Characters then
-		-- a dead avatar has to get up before it can be swapped for another
-		if AttributeDefinition.get(Players.LocalPlayer.Character, AttributeDefinition.IsDead) then
-			return
+	elseif action.Type == "Screen" then
+		-- the screen the avatar is swapped for another on
+		if action.Screen.Type == "CharacterSelect" then
+			local avatar = Players.LocalPlayer.Character
+			-- a dead avatar has to get up before it can be swapped for another
+			if AttributeDefinition.get(avatar, AttributeDefinition.IsDead) then
+				return
+			end
+			-- one that's in a fight has to see it through first, the server wouldn't count it as in the menu anyway
+			local fightingUntil = AttributeDefinition.get(avatar, AttributeDefinition.FightingUntil)
+			if CombatDefinition.getIfFighting(fightingUntil, CombatDefinition.getTime()) then
+				return
+			end
 		end
-		self:OpenScreen({
-			Type = "CharacterSelect",
-		})
-	elseif menuId == PseudoEnum.MenuId.Artifact then
-		self:OpenScreen({
-			Type = "ArtifactMenu",
-		})
-	else
-		local panelId: PanelId? = PANEL_IDS[menuId]
-		if panelId then
-			self:TogglePanel(panelId)
-		end
+		self:OpenScreen(action.Screen)
+	elseif action.Type == "Panel" then
+		self:TogglePanel(action.PanelId)
 	end
 end
 
@@ -346,13 +449,16 @@ end
 return ServiceLocker(function(): ShellService
 	assert(SessionService.IsInitialized, `the session service isn't initialized`)
 
-	-- the game draws its own player list, health bar + emotes, the hotbar comes back with the gameplay hud
+	-- a game draws its own player list + emotes, the engine only what the game asks it for. the hotbar comes back
+	-- with the gameplay hud
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, false)
-	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, true)
+	for _, coreGuiType in CORE_GUIS do
+		StarterGui:SetCoreGuiEnabled(coreGuiType, true)
+	end
 	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 
 	local state: State = {
-		BootPhase = "Loading",
+		BootPhase = STOPS[1],
 		Screen = {
 			Type = "None",
 		},
@@ -361,6 +467,8 @@ return ServiceLocker(function(): ShellService
 		IsInResidence = false,
 		IsBackpackLocked = false,
 		IsGameplayHudVisible = false,
+		IsHudHidden = false,
+		AreNamesHidden = false,
 	}
 	TableUtil.deepFreeze(state)
 
@@ -372,11 +480,15 @@ return ServiceLocker(function(): ShellService
 		CameraModeChanged = Signal.new(),
 		ResidenceChanged = Signal.new(),
 		GameplayHudVisibleChanged = Signal.new(),
+		HudHiddenChanged = Signal.new(),
+		NamesHiddenChanged = Signal.new(),
 		SwapRequested = Signal.new(),
 		TutorialTriggered = Signal.new(),
 		_State = state,
-		_IsCameraModeAvailable = UserInputService.KeyboardEnabled,
+		-- only where the game has the free camera: its service is what flies it + what ends it
+		_IsCameraModeAvailable = GameDefinition.FEATURES.CameraMode and UserInputService.KeyboardEnabled,
 		_IsBackpackEnabled = false,
+		_IsHudCoreGuiEnabled = false,
 		_HasHudShown = false,
 		_CleanUpCallbacks = {},
 		_Connections = {},
@@ -392,6 +504,26 @@ return ServiceLocker(function(): ShellService
 			end
 		end)
 	)
+	-- the server didn't count the avatar as in a menu: it's in a fight this client hadn't heard of when it said so
+	local refusedConnection = SessionService.MenuRefused:Connect(function(refusal: MenuRefusal)
+		if self._State.IsGameplayHudVisible then
+			return
+		end
+		-- whoever pressed their way in is back where they pressed, as if the button had been faded in time
+		if self._HasHudShown then
+			self:CloseScreen()
+			return
+		end
+		-- nobody pressed their way into the menus of the boot, so they stay up + ask again once the fight is over
+		task.delay(math.max(refusal.Until - CombatDefinition.getTime(), 0), function()
+			if self.IsInitialized and SessionService.IsInitialized and not self._State.IsGameplayHudVisible then
+				SessionService:SetInMenu(true)
+			end
+		end)
+	end)
+	table.insert(self._CleanUpCallbacks, function()
+		refusedConnection:Disconnect()
+	end)
 
 	table.insert(self._CleanUpCallbacks, function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, true)
@@ -412,6 +544,8 @@ end, function(self: ShellService)
 	self.CameraModeChanged:Destroy()
 	self.ResidenceChanged:Destroy()
 	self.GameplayHudVisibleChanged:Destroy()
+	self.HudHiddenChanged:Destroy()
+	self.NamesHiddenChanged:Destroy()
 	self.SwapRequested:Destroy()
 	self.TutorialTriggered:Destroy()
 	table.clear(self :: any)

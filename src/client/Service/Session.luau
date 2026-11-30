@@ -8,12 +8,14 @@ local TypeUnionLib = require("@game/ReplicatedStorage/Packages/TypeUnionLib")
 local Option = TypeUnionLib.Option
 -- Modules
 local AttributeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Attribute")
-local BaseConstructor = require("@game/ReplicatedStorage/Shared/Constructor/Base")
+local GameDefinition = require("@game/ReplicatedStorage/Shared/Definition/Game")
 local NetworkService = require("@game/StarterPlayer/StarterPlayerScripts/Client/Service/Network")
 local RemoteDefinition = require("@game/ReplicatedStorage/Shared/Definition/Remote")
 -- Types
 local BaseType = require("@game/ReplicatedStorage/Shared/Type/Base")
 local CharacterType = require("@game/ReplicatedStorage/Shared/Type/Character")
+local CombatType = require("@game/ReplicatedStorage/Shared/Type/Combat")
+local EconomyType = require("@game/ReplicatedStorage/Shared/Type/Economy")
 local ProfileType = require("@game/ReplicatedStorage/Shared/Type/Profile")
 local QuestType = require("@game/ReplicatedStorage/Shared/Type/Quest")
 local SessionType = require("@game/ReplicatedStorage/Shared/Type/Session")
@@ -24,9 +26,11 @@ type Snapshot = SessionType.Snapshot
 export type Character = CharacterType.Character
 export type IdentityKey = CharacterType.IdentityKey
 export type BaseInventory = BaseType.BaseInventory
+export type Owned = EconomyType.Owned
 export type QuestState = QuestType.QuestState
 export type PublicProfile = ProfileType.PublicProfile
 export type DailyReward = SessionType.DailyReward
+export type MenuRefusal = CombatType.MenuRefusal
 type SessionServiceImpl = {
 	__index: SessionServiceImpl,
 	GetIsLoaded: (self: SessionService) -> boolean,
@@ -36,12 +40,17 @@ type SessionServiceImpl = {
 	GetActiveIdentityKey: (self: SessionService) -> IdentityKey,
 	GetActiveCharacter: (self: SessionService) -> Option<Character>,
 	GetInventory: (self: SessionService) -> BaseInventory,
+	GetOwned: (self: SessionService) -> Owned,
 	GetQuest: (self: SessionService) -> QuestState?,
 	GetProfiles: (self: SessionService) -> { PublicProfile },
 	GetDailyReward: (self: SessionService) -> DailyReward?,
 	SelectCharacter: (self: SessionService, id: string) -> Result<true, string>,
 	SwapIdentity: (self: SessionService) -> Result<IdentityKey, string>,
 	SaveCharacter: (self: SessionService, character: Character) -> Result<Character, string>,
+	RentCharacter: (self: SessionService, character: Character) -> Result<Character, string>,
+	KeepCharacter: (self: SessionService, id: string) -> Result<Character, string>,
+	RollCharacter: (self: SessionService, id: string) -> Result<Character, string>,
+	PurchaseItem: (self: SessionService, id: string) -> Result<true, string>,
 	FilterText: (self: SessionService, text: string) -> Result<string, string>,
 	SetInMenu: (self: SessionService, isInMenu: boolean) -> (),
 }
@@ -52,14 +61,17 @@ export type SessionService = typeof(setmetatable(
 		CharactersChanged: Signal<{ Character }>,
 		ActiveCharacterChanged: Signal<string, IdentityKey>, -- the slot or the identity changed
 		InventoryChanged: Signal<BaseInventory>,
+		OwnedChanged: Signal<Owned>,
 		QuestChanged: Signal<QuestState?>,
 		ProfilesChanged: Signal<{ PublicProfile }>,
 		DailyRewardGranted: Signal<DailyReward>,
+		MenuRefused: Signal<MenuRefusal>, -- the server didn't count the avatar as in a menu when it was told so
 		_IsLoaded: boolean,
 		_Characters: { Character },
 		_ActiveCharacterId: string,
 		_ActiveIdentityKey: IdentityKey,
 		_Inventory: BaseInventory,
+		_Owned: Owned,
 		_Quest: QuestState?,
 		_Profiles: { PublicProfile },
 		_DailyReward: DailyReward?,
@@ -71,6 +83,14 @@ export type SessionService = typeof(setmetatable(
 -- Constants
 local SNAPSHOT_ATTEMPTS = 5
 local SNAPSHOT_RETRY_DELAY = 2
+-- who a character that was just picked is worn as: the identity the server has an avatar of the game come in as. its
+-- word for it is on the avatar, but an avatar that already was that one doesn't say so again
+local START_IDENTITY_KEY: IdentityKey = GameDefinition.tune("Main", {
+	-- it comes in as the civilian, the hero is only ever turned into
+	shl1 = "Secret",
+}) :: any
+-- the checker doesn't follow a name through the tune, so it's held to one here
+assert(CharacterType.IdentityKey(START_IDENTITY_KEY))
 -- Variables
 -- References
 -- Private Functions
@@ -107,6 +127,11 @@ local function setInventory(self: SessionService, inventory: BaseInventory)
 	self.InventoryChanged:Fire(inventory)
 end
 
+local function setOwned(self: SessionService, owned: Owned)
+	self._Owned = owned
+	self.OwnedChanged:Fire(owned)
+end
+
 local function setQuest(self: SessionService, quest: QuestState?)
 	self._Quest = quest
 	self.QuestChanged:Fire(quest)
@@ -122,7 +147,14 @@ local function setSnapshot(self: SessionService, snapshot: Snapshot)
 	self._IsLoaded = true
 	setCharacters(self, snapshot.Characters)
 	setActive(self, snapshot.ActiveCharacterId, snapshot.ActiveIdentityKey)
-	setInventory(self, snapshot.Inventory)
+	-- a game without furniture hands none over, nothing is owned there for good
+	if snapshot.Inventory then
+		setInventory(self, snapshot.Inventory)
+	end
+	-- a game that holds nothing back has nothing to say of it
+	if snapshot.Owned then
+		setOwned(self, snapshot.Owned)
+	end
 	setQuest(self, snapshot.Quest)
 	self.Loaded:Fire()
 end
@@ -164,6 +196,11 @@ function SessionService:GetInventory(): BaseInventory
 	return self._Inventory
 end
 
+-- what the player has of what the game holds back at a price, nothing in a game that sells none of it
+function SessionService:GetOwned(): Owned
+	return self._Owned
+end
+
 function SessionService:GetQuest(): QuestState?
 	return self._Quest
 end
@@ -180,8 +217,8 @@ function SessionService:SelectCharacter(id: string): Result<true, string>
 	assert(NetworkService.IsInitialized, `the network service isn't initialized`)
 	local res = NetworkService:Invoke(RemoteDefinition.SelectCharacter, id)
 	if res.IsOk and self.IsInitialized then
-		-- a selected character is always worn as its super identity
-		setActive(self, id, "Main")
+		-- a selected character is always worn as the identity one starts out in
+		setActive(self, id, START_IDENTITY_KEY)
 	end
 	return res
 end
@@ -200,6 +237,41 @@ function SessionService:SaveCharacter(character: Character): Result<Character, s
 		setCharacter(self, res.Value)
 	end
 	return res
+end
+
+-- a save, the fee for what the character has on without its pass + the pick of it in one, in a game that rents.
+-- answers with the character as the server stored it, who's played from there
+function SessionService:RentCharacter(character: Character): Result<Character, string>
+	assert(NetworkService.IsInitialized, `the network service isn't initialized`)
+	local res = NetworkService:Invoke(RemoteDefinition.RentCharacter, character)
+	if res.IsOk and self.IsInitialized then
+		setCharacter(self, res.Value)
+		setActive(self, res.Value.Id, START_IDENTITY_KEY)
+	end
+	return res
+end
+
+-- asks for whoever is played to be kept in a slot, what was rented for them paid for there for good. answers with
+-- what the slot holds from there
+function SessionService:KeepCharacter(id: string): Result<Character, string>
+	assert(NetworkService.IsInitialized, `the network service isn't initialized`)
+	local res = NetworkService:Invoke(RemoteDefinition.KeepCharacter, id)
+	if res.IsOk and self.IsInitialized then
+		setCharacter(self, res.Value)
+	end
+	return res
+end
+
+-- answers with a character dealt anew for the slot. it's a draft: nothing of the session changes by it
+function SessionService:RollCharacter(id: string): Result<Character, string>
+	assert(NetworkService.IsInitialized, `the network service isn't initialized`)
+	return NetworkService:Invoke(RemoteDefinition.RollCharacter, id)
+end
+
+-- asks to buy what an item or a power is sold as. what's owned follows by the server's own word
+function SessionService:PurchaseItem(id: string): Result<true, string>
+	assert(NetworkService.IsInitialized, `the network service isn't initialized`)
+	return NetworkService:Invoke(RemoteDefinition.PurchaseItem, id)
 end
 
 function SessionService:FilterText(text: string): Result<string, string>
@@ -222,14 +294,18 @@ return ServiceLocker(function(): SessionService
 		CharactersChanged = Signal.new(),
 		ActiveCharacterChanged = Signal.new(),
 		InventoryChanged = Signal.new(),
+		OwnedChanged = Signal.new(),
 		QuestChanged = Signal.new(),
 		ProfilesChanged = Signal.new(),
 		DailyRewardGranted = Signal.new(),
+		MenuRefused = Signal.new(),
 		_IsLoaded = false,
 		_Characters = table.freeze({}),
 		_ActiveCharacterId = AttributeDefinition.get(player, AttributeDefinition.ActiveCharacterId),
 		_ActiveIdentityKey = AttributeDefinition.get(player.Character, AttributeDefinition.IdentityKey),
-		_Inventory = BaseConstructor.newInventory(),
+		-- nothing is owned until the server says so
+		_Inventory = table.freeze({ FurnitureIds = table.freeze({}), ThemeIds = table.freeze({}) }),
+		_Owned = table.freeze({ ItemIds = table.freeze({}), PowerIds = table.freeze({}) }),
 		_Quest = nil :: QuestState?,
 		_Profiles = table.freeze({}),
 		_DailyReward = nil :: DailyReward?,
@@ -251,6 +327,12 @@ return ServiceLocker(function(): SessionService
 	)
 	table.insert(
 		self._Connections,
+		NetworkService:Connect(RemoteDefinition.OwnedChanged, function(owned: Owned)
+			setOwned(self, owned)
+		end)
+	)
+	table.insert(
+		self._Connections,
 		NetworkService:Connect(RemoteDefinition.QuestChanged, function(quest: QuestState)
 			setQuest(self, quest)
 		end)
@@ -267,6 +349,12 @@ return ServiceLocker(function(): SessionService
 			-- kept, the popup that announces it may not be up yet
 			self._DailyReward = dailyReward
 			self.DailyRewardGranted:Fire(dailyReward)
+		end)
+	)
+	table.insert(
+		self._Connections,
+		NetworkService:Connect(RemoteDefinition.MenuRefused, function(refusal: MenuRefusal)
+			self.MenuRefused:Fire(refusal)
 		end)
 	)
 
@@ -358,8 +446,10 @@ end, function(self: SessionService)
 	self.CharactersChanged:Destroy()
 	self.ActiveCharacterChanged:Destroy()
 	self.InventoryChanged:Destroy()
+	self.OwnedChanged:Destroy()
 	self.QuestChanged:Destroy()
 	self.ProfilesChanged:Destroy()
 	self.DailyRewardGranted:Destroy()
+	self.MenuRefused:Destroy()
 	table.clear(self :: any)
 end)

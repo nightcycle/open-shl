@@ -84,7 +84,7 @@ local ITEM_ALIASES: { [string]: string } = CONSTANTS.ITEM_ALIASES
 local POWERS: { [string]: string } = CONSTANTS.POWERS
 local DEATH_STYLES: { [string]: string } = CONSTANTS.DEATH_STYLES
 local TRANSFORMATION_STYLES: { [string]: string } = CONSTANTS.TRANSFORMATION_STYLES
-local FACE_SLOTS: { AppearanceType.FaceSlot } = table.freeze({ "Eyebrows" :: AppearanceType.FaceSlot, "Eyes", "Mouth" })
+local FACE_SLOTS: { AppearanceType.FaceSlot } = ItemAppearanceDefinition.listFaceSlots()
 local ITEM_NAMES: { [string]: string } = CONSTANTS.ITEM_NAMES
 local ARTIFACT_ALIASES: { [string]: string } = CONSTANTS.ARTIFACT_ALIASES
 local ARTIFACT_GROUP: AppearanceType.ItemGroup = "costume"
@@ -596,7 +596,9 @@ local function convertFinalIdentity(identity: Identity): Result<IdentityType.Ide
 	})
 end
 
--- the two identities sit next to each other in a starter suit + in a slot, a slot has its id in front of them
+-- the two identities sit next to each other in a starter suit + in a slot, a slot has its id in front of them. an
+-- item stays on the identity it was stored on, whoever it was made for: the old game could leave a costume on the
+-- secret identity + clothing on the hero (its suit glitch), what a slot came to hold that way is still its player's
 local function convertCharacter(values: { unknown }, path: string, start: number): Result<Character, string>
 	local secret = convertIdentity(values[start], `{path}[{start}]`)
 	if secret.IsErr then

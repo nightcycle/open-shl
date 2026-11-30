@@ -8,24 +8,21 @@ local ServiceLocker = require("@game/ReplicatedStorage/Packages/ServiceLocker")
 local TypeUnionLib = require("@game/ReplicatedStorage/Packages/TypeUnionLib")
 local Result = TypeUnionLib.Result
 -- Modules
-local FurnitureDefinition = require("@game/ReplicatedStorage/Shared/Definition/Furniture")
 local NetworkService = require("@game/ServerScriptService/Server/Service/Network")
 local ProductDefinition = require("@game/ReplicatedStorage/Shared/Definition/Product")
 local PseudoEnum = require("@game/ReplicatedStorage/Generated/PseudoEnum")
 local RemoteDefinition = require("@game/ReplicatedStorage/Shared/Definition/Remote")
 local SessionService = require("@game/ServerScriptService/Server/Service/Session")
-local ThemeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Theme")
 -- Types
-local BaseType = require("@game/ReplicatedStorage/Shared/Type/Base")
 local EconomyType = require("@game/ReplicatedStorage/Shared/Type/Economy")
 local SaveType = require("@game/ServerScriptService/Server/Type/Save")
 type Result<V, E> = TypeUnionLib.Result<V, E>
-type BaseInventory = BaseType.BaseInventory
 type EntitlementKey = EconomyType.EntitlementKey
 type ProductDefinition = EconomyType.ProductDefinition
 type Receipt = EconomyType.Receipt
 type PlayerSave = SaveType.PlayerSave
-type Purchasable = {
+-- what a game sells for one of its currencies + a player owns once
+export type Purchasable = {
 	Id: string,
 	Name: string,
 	Price: number,
@@ -38,6 +35,20 @@ type EconomyServiceImpl = {
 		player: Player,
 		currency: PseudoEnum.Currency,
 		amount: number
+	) -> Result<true, string>,
+	Purchase: (
+		self: EconomyService,
+		player: Player,
+		purchasable: Purchasable,
+		getOwnedIds: (save: PlayerSave) -> { string },
+		ids: { string }?
+	) -> Result<true, string>,
+	Spend: (
+		self: EconomyService,
+		player: Player,
+		currency: PseudoEnum.Currency,
+		price: number,
+		write: (save: PlayerSave) -> ()
 	) -> Result<true, string>,
 }
 export type EconomyService = typeof(setmetatable(
@@ -66,6 +77,14 @@ local PASS_ATTEMPTS = 3
 -- a pass that was only just paid for can take a while to count as owned, it's given longer than a call that failed
 local PURCHASED_PASS_ATTEMPTS = 6
 local PASS_RETRY_DELAY = 2
+-- whether a pass of the game is sold as the asset it was before there were game passes: the engine tells of such a
+-- prompt on a signal of its own, which is only listened to where there's one to hear of
+local HAS_ASSET_PASSES = false
+for _, definition in ProductDefinition.list() do
+	if ProductDefinition.getIfGamePass(definition) and select(2, ProductDefinition.getPassPrompt(definition)) then
+		HAS_ASSET_PASSES = true
+	end
+end
 local isAmount = EconomyType.Balance
 local isReceipt = EconomyType.Receipt
 -- Variables
@@ -79,51 +98,6 @@ local function update(player: Player, fn: (save: PlayerSave) -> PlayerSave?): Re
 		return saveRes
 	end
 	return Result.ok(true :: any) :: TypeUnionLib.Ok<true>
-end
-
--- the price is taken + the piece is owned in one write, a save never holds one without the other
-local function purchase(
-	player: Player,
-	purchasable: Purchasable,
-	getOwnedIds: (inventory: BaseInventory) -> { string }
-): Result<true, string>
-	assert(SessionService.IsInitialized, `the session service isn't initialized`)
-	local sessionOpt = SessionService:Get(player)
-	if sessionOpt.IsNone then
-		return Result.err(`{player.Name} has no session`)
-	end
-	local save = sessionOpt.Value.Save
-	if table.find(getOwnedIds(save.Inventory), purchasable.Id) then
-		return Result.err(`"{purchasable.Name}" is already owned`)
-	end
-	if save.Balances[purchasable.Currency] < purchasable.Price then
-		return Result.err(`not enough {ProductDefinition.getCurrencyName(purchasable.Currency)}`)
-	end
-	return update(player, function(t: PlayerSave): PlayerSave?
-		t.Balances[purchasable.Currency] -= purchasable.Price
-		table.insert(getOwnedIds(t.Inventory), purchasable.Id)
-		return t
-	end)
-end
-
-local function purchaseFurniture(player: Player, furnitureId: string): Result<true, string>
-	local definitionRes = FurnitureDefinition.get(furnitureId)
-	if definitionRes.IsErr then
-		return definitionRes
-	end
-	return purchase(player, definitionRes.Value, function(inventory: BaseInventory): { string }
-		return inventory.FurnitureIds
-	end)
-end
-
-local function purchaseTheme(player: Player, themeId: string): Result<true, string>
-	local definitionRes = ThemeDefinition.get(themeId)
-	if definitionRes.IsErr then
-		return definitionRes
-	end
-	return purchase(player, definitionRes.Value, function(inventory: BaseInventory): { string }
-		return inventory.ThemeIds
-	end)
 end
 
 -- a pass is never saved, the session holds it for the visit + everything that reads an entitlement reads it there
@@ -146,20 +120,54 @@ local function getIfGone(self: EconomyService, player: Player): boolean
 	return not self.IsInitialized or self._PurchasedPassKeys[player] == nil
 end
 
+-- yields. the engine is asked every way it knows a pass by: as the game pass it is, + one from before there were
+-- game passes as the asset it was sold as, under every id it ever had. owning it one way is owning it, a call that
+-- failed only counts where none of them said yes
+local function getIfPassOwnedNow(player: Player, definition: ProductDefinition): Result<boolean, string>
+	local errors: { string } = {}
+	local function ask(fn: () -> boolean): boolean
+		local success, value = pcall(fn)
+		if not success then
+			table.insert(errors, tostring(value))
+		end
+		return success and value == true
+	end
+	local passId: number? = if definition.IsAsset then definition.PassId else definition.LegacyId
+	local assetIds: { number } = if definition.IsAsset then { definition.LegacyId } else {}
+	if definition.IsAsset and definition.OtherLegacyIds then
+		for _, assetId in definition.OtherLegacyIds do
+			table.insert(assetIds, assetId)
+		end
+	end
+	if
+		passId
+		and ask(function(): boolean
+			return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+		end)
+	then
+		return Result.ok(true)
+	end
+	for _, assetId in assetIds do
+		if ask(function(): boolean
+			return MarketplaceService:PlayerOwnsAssetAsync(player, assetId)
+		end) then
+			return Result.ok(true)
+		end
+	end
+	return if errors[1] then Result.err(errors[1]) else Result.ok(false)
+end
+
 -- yields. for a pass that was only just paid for a no is asked about again the way a call that failed is
 local function getIfPassOwned(
 	self: EconomyService,
 	player: Player,
-	passId: number,
+	definition: ProductDefinition,
 	isPurchased: boolean
 ): Result<boolean, string>
 	local attempts = if isPurchased then PURCHASED_PASS_ATTEMPTS else PASS_ATTEMPTS
 	local res: Result<boolean, string> = Result.err(`it wasn't asked for`)
 	for attempt = 1, attempts do
-		local success, value = pcall(function(): boolean
-			return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
-		end)
-		res = if success then Result.ok(value) else Result.err(tostring(value))
+		res = getIfPassOwnedNow(player, definition)
 		if (res.IsOk and (res.Value or not isPurchased)) or attempt == attempts then
 			break
 		end
@@ -178,7 +186,7 @@ local function checkPasses(self: EconomyService, player: Player)
 		if grant.Type ~= "Entitlement" then
 			continue
 		end
-		local ownedRes = getIfPassOwned(self, player, definition.LegacyId, false)
+		local ownedRes = getIfPassOwned(self, player, definition, false)
 		if getIfGone(self, player) then
 			return
 		end
@@ -210,7 +218,7 @@ local function checkPurchasedPass(
 		return
 	end
 	table.insert(purchasedKeys, key)
-	local ownedRes = getIfPassOwned(self, player, definition.LegacyId, true)
+	local ownedRes = getIfPassOwned(self, player, definition, true)
 	if getIfGone(self, player) then
 		return
 	end
@@ -311,11 +319,13 @@ local function grantDailyReward(player: Player)
 	assert(SessionService.IsInitialized, `the session service isn't initialized`)
 	local sessionOpt = SessionService:Get(player)
 	local now = os.time()
-	if sessionOpt.IsNone or now - sessionOpt.Value.Save.LastDailyRewardAt < DAILY_REWARD.INTERVAL then
+	-- a game without one hands nothing out, + keeps no time of the last one
+	local reward = DAILY_REWARD
+	if reward == nil or sessionOpt.IsNone or now - (sessionOpt.Value.Save.LastDailyRewardAt or 0) < reward.INTERVAL then
 		return
 	end
 	local grantRes = update(player, function(save: PlayerSave): PlayerSave?
-		save.Balances[DAILY_REWARD.CURRENCY] += DAILY_REWARD.AMOUNT
+		save.Balances[reward.CURRENCY] += reward.AMOUNT
 		save.LastDailyRewardAt = now
 		return save
 	end)
@@ -324,8 +334,8 @@ local function grantDailyReward(player: Player)
 		return
 	end
 	NetworkService:Fire(RemoteDefinition.DailyRewardGranted, player, {
-		Currency = DAILY_REWARD.CURRENCY,
-		Amount = DAILY_REWARD.AMOUNT,
+		Currency = reward.CURRENCY,
+		Amount = reward.AMOUNT,
 	})
 end
 
@@ -335,10 +345,12 @@ local function add(self: EconomyService, player: Player)
 	end
 	self._PurchasedPassKeys[player] = {}
 	task.spawn(checkPasses, self, player)
-	self._DailyRewardThreads[player] = task.delay(DAILY_REWARD_DELAY, function()
-		self._DailyRewardThreads[player] = nil
-		grantDailyReward(player)
-	end)
+	if DAILY_REWARD ~= nil then
+		self._DailyRewardThreads[player] = task.delay(DAILY_REWARD_DELAY, function()
+			self._DailyRewardThreads[player] = nil
+			grantDailyReward(player)
+		end)
+	end
 end
 
 local function remove(self: EconomyService, player: Player)
@@ -360,6 +372,72 @@ function EconomyService:Grant(player: Player, currency: PseudoEnum.Currency, amo
 	end
 	return update(player, function(save: PlayerSave): PlayerSave?
 		save.Balances[currency] += amount
+		return save
+	end)
+end
+
+-- the price is taken + the piece is owned in one write, a save never holds one without the other. where a save keeps
+-- what's owned is whoever sells it to say. ids are what it hands over where that's more than itself: all of them
+-- for the one price, + it's only owned already once every one of them is
+function EconomyService:Purchase(
+	player: Player,
+	purchasable: Purchasable,
+	getOwnedIds: (save: PlayerSave) -> { string },
+	ids: { string }?
+): Result<true, string>
+	assert(SessionService.IsInitialized, `the session service isn't initialized`)
+	local sessionOpt = SessionService:Get(player)
+	if sessionOpt.IsNone then
+		return Result.err(`{player.Name} has no session`)
+	end
+	local save = sessionOpt.Value.Save
+	local handedIds: { string } = ids or { purchasable.Id }
+	local ownedIds = getOwnedIds(save)
+	local isOwned = true
+	for _, id in handedIds do
+		isOwned = isOwned and table.find(ownedIds, id) ~= nil
+	end
+	if isOwned then
+		return Result.err(`"{purchasable.Name}" is already owned`)
+	end
+	if save.Balances[purchasable.Currency] < purchasable.Price then
+		return Result.err(`not enough {ProductDefinition.getCurrencyName(purchasable.Currency)}`)
+	end
+	return update(player, function(t: PlayerSave): PlayerSave?
+		t.Balances[purchasable.Currency] -= purchasable.Price
+		local list = getOwnedIds(t)
+		for _, id in handedIds do
+			if not table.find(list, id) then
+				table.insert(list, id)
+			end
+		end
+		return t
+	end)
+end
+
+-- for what's sold that isn't an id on a list of the save: the price is taken + what it bought is written in one
+-- write, a save never holds one without the other. whether it may be bought at all is whoever sells it's to say
+function EconomyService:Spend(
+	player: Player,
+	currency: PseudoEnum.Currency,
+	price: number,
+	write: (save: PlayerSave) -> ()
+): Result<true, string>
+	assert(SessionService.IsInitialized, `the session service isn't initialized`)
+	local success, msg = isAmount(price)
+	if not success then
+		return Result.err(`bad price: {msg}`)
+	end
+	local sessionOpt = SessionService:Get(player)
+	if sessionOpt.IsNone then
+		return Result.err(`{player.Name} has no session`)
+	end
+	if sessionOpt.Value.Save.Balances[currency] < price then
+		return Result.err(`not enough {ProductDefinition.getCurrencyName(currency)}`)
+	end
+	return update(player, function(save: PlayerSave): PlayerSave?
+		save.Balances[currency] -= price
+		write(save)
 		return save
 	end)
 end
@@ -389,18 +467,6 @@ return ServiceLocker(function(): EconomyService
 			return grantProduct(player, definitionRes.Value, nil)
 		end
 	)
-	NetworkService:Handle(
-		RemoteDefinition.PurchaseFurniture,
-		function(player: Player, furnitureId: string): Result<true, string>
-			return purchaseFurniture(player, furnitureId)
-		end
-	)
-	NetworkService:Handle(
-		RemoteDefinition.PurchaseTheme,
-		function(player: Player, themeId: string): Result<true, string>
-			return purchaseTheme(player, themeId)
-		end
-	)
 
 	-- the engine holds on to the callback for as long as the server runs, the service can be gone when it's called
 	MarketplaceService.ProcessReceipt = function(receipt: unknown): Enum.ProductPurchaseDecision
@@ -409,21 +475,35 @@ return ServiceLocker(function(): EconomyService
 		end
 		return processReceipt(self, receipt)
 	end
+	-- a prompt of a pass ended, as the game pass or as the asset it was prompted as
+	local function finishPassPrompt(player: Player, id: number, isAsset: boolean, isPurchased: boolean)
+		local definitionRes = ProductDefinition.getFromPassPrompt(id, isAsset)
+		if not isPurchased or definitionRes.IsErr then
+			return
+		end
+		local grant = definitionRes.Value.Grant
+		if grant.Type == "Entitlement" then
+			checkPurchasedPass(self, player, definitionRes.Value, grant.Key)
+		end
+	end
 	table.insert(
 		self._Connections,
 		MarketplaceService.PromptGamePassPurchaseFinished:Connect(
 			function(player: Player, passId: number, isPurchased: boolean)
-				local definitionRes = ProductDefinition.getFromLegacyId(passId, true)
-				if not isPurchased or definitionRes.IsErr then
-					return
-				end
-				local grant = definitionRes.Value.Grant
-				if grant.Type == "Entitlement" then
-					checkPurchasedPass(self, player, definitionRes.Value, grant.Key)
-				end
+				finishPassPrompt(player, passId, false, isPurchased)
 			end
 		)
 	)
+	if HAS_ASSET_PASSES then
+		table.insert(
+			self._Connections,
+			MarketplaceService.PromptPurchaseFinished:Connect(
+				function(player: Player, assetId: number, isPurchased: boolean)
+					finishPassPrompt(player, assetId, true, isPurchased)
+				end
+			)
+		)
+	end
 
 	local addedConnection = SessionService.Added:Connect(function(player: Player)
 		add(self, player)
