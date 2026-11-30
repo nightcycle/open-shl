@@ -71,6 +71,21 @@ Then:
 Local work needs no keys. [.env.example](.env.example) lists the ones maintainers use; if you ever need one, copy it to
 `.env`, which git ignores. Never commit `.env`.
 
+### In VS Code
+
+Opening the folder runs the `init` task: it installs the tools and packages, then prepares the images, sounds and
+animations for Studio. VS Code asks once whether to allow tasks that start on their own. Its Git Bash terminal loads
+`.env`, if you have one, and these shortcuts from [scripts/init-terminal.sh](scripts/init-terminal.sh). Run them from
+the repository root:
+
+| Shortcut | What it does |
+| --- | --- |
+| `install-deps` | Installs the tools and packages (`scripts/proj/install-deps.sh`). |
+| `sync` | Prepares the images, sounds and animations for Studio (`scripts/proj/sync.sh`). |
+| `sourcemap` | Writes `sourcemap.json`, which the editor and the type checker read (`scripts/sourcemap.sh`). |
+| `build` | Builds `project.rbxl` from the current project file (`scripts/proj/rbxl.sh`). |
+| `unpack <file.rbxm>` | Splits a Roblox model file into files Rojo can read (`scripts/util/unpack-rbxm.lune.luau`). |
+
 ### Building another game or place
 
 ```sh

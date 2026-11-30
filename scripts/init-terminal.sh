@@ -21,15 +21,15 @@ sourcemap() {
 }
 
 build() {
-  sh scripts/build.sh "$@"
+  sh scripts/proj/rbxl.sh "$@"
 }
 
 sync() {
-  sh scripts/sync.sh "$@"
+  sh scripts/proj/sync.sh "$@"
 }
 
 install-deps() {
-  sh scripts/install-deps.sh "$@"
+  sh scripts/proj/install-deps.sh "$@"
 }
 
 unpack() {
@@ -37,4 +37,3 @@ unpack() {
 }
 # Path shortcuts
 export UTIL="$PROJECT_ROOT/scripts/util"
-export ANALYSIS="$PROJECT_ROOT/scripts/unit-testing/analysis"
