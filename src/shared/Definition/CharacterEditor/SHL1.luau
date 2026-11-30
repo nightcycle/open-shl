@@ -28,8 +28,9 @@ local PowerType = require("@game/ReplicatedStorage/Shared/Type/Power")
 type PowerSlot = PowerType.PowerSlot
 -- Constants
 local ROOT_KEY = EditorPageDefinition.ROOT_KEY
--- the old creator cut a name nowhere, the server cuts a saved one down to this
-local MAX_NAME_LENGTH = 30
+-- the old creator cut a name nowhere, so the server only cuts one at the longest line a player can type into chat:
+-- all but a handful of the names the old saves hold come over whole
+local MAX_NAME_LENGTH = 200
 -- nobody has a backstory here, whatever is sent for one is emptied
 local MAX_BACKSTORY_LENGTH = 0
 -- what a name that was left empty turned into: the name of the account + the same with a "Super" in front
