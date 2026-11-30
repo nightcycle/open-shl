@@ -318,35 +318,10 @@ quickly.
 
 ### Opening the pull request
 
-Open it against `main` and fill in this template:
-
-```markdown
-## What was wrong
-<!-- one or two sentences -->
-
-## How to reproduce
-Game: SHL1 / SHL2 / SHL3
-Place: root / roleplay / private server
-Steps:
-1.
-
-## Cause
-<!-- what in the code made it happen -->
-
-## Fix
-<!-- what you changed and why that fixes it -->
-
-## Games affected
-- [ ] SHL1
-- [ ] SHL2
-- [ ] SHL3
-
-## How I tested it
-- [ ] stylua, selene and analyze pass
-- [ ] specs: N passed, 0 failed
-- [ ] every place builds (`DRY_RUN=true` publish + check-place)
-- [ ] seen in Studio: <!-- what you did and what you saw; a screenshot for anything on screen -->
-```
+Open it against `main`. GitHub starts the description from
+[.github/pull_request_template.md](.github/pull_request_template.md), which asks for what was wrong, how to reproduce
+it, the cause, the fix, the games it affects and how you tested it. Fill in every part. From the command line
+(`gh pr create`), write the description under the same headings.
 
 ### What gets a pull request sent back
 
