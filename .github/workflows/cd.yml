@@ -50,4 +50,5 @@ jobs:
           DRY_RUN: ${{ github.ref != 'refs/heads/production' || inputs.dry_run }}
           # one line per `api_key_env` of deploy.yml
           PUBLISH_ROBLOX_API_KEY: ${{ secrets.PUBLISH_ROBLOX_API_KEY }}
+          PUBLISH_ROBLOX_GROUP_API_KEY: ${{ secrets.PUBLISH_ROBLOX_GROUP_API_KEY }}
         run: lune run scripts/cd/publish.lune.luau
