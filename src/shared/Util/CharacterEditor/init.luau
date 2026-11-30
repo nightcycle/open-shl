@@ -201,7 +201,15 @@ local function share(state: EditorState, res: Result<EditorState, string>): Resu
 		return res
 	end
 	local editedState = res.Value
-	local character = ShareUtil.apply(editedState.Character, editedState.IdentityKey, getIfColorMatched(state))
+	local isColorMatched = getIfColorMatched(state)
+	-- an edit that left what's shared of the identity in focus as it was hands nothing on: identities that were found
+	-- apart, the way some came over from an old game, stay apart until any of it is picked anew
+	local identity = state.Character.Identities[editedState.IdentityKey]
+	local editedIdentity = editedState.Character.Identities[editedState.IdentityKey]
+	if identity and editedIdentity and ShareUtil.getIfSharedEqual(editedIdentity, identity, isColorMatched) then
+		return res
+	end
+	local character = ShareUtil.apply(editedState.Character, editedState.IdentityKey, isColorMatched)
 	return if character == editedState.Character then res else Result.ok(StateUtil.setCharacter(editedState, character))
 end
 

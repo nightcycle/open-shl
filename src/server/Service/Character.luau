@@ -333,9 +333,25 @@ local function filterProfiles(player: Player, edited: Character): Result<Profile
 	})
 end
 
+-- whether a save leaves what's shared of every identity the way the slot had it
+local function getIfSharedKept(character: Character, prior: Character): boolean
+	for _, identityKey: IdentityKey in IDENTITY_KEYS do
+		local identity, priorIdentity = character.Identities[identityKey], prior.Identities[identityKey]
+		if identity and (not priorIdentity or not CharacterShareUtil.getIfSharedEqual(identity, priorIdentity)) then
+			return false
+		end
+	end
+	return true
+end
+
 -- what's left of a character a client handed in once it's held to the game: the powers it may hold, each look down
 -- to what the game has + what both identities have the same. it can't yield
-local function newSanitised(player: Player, edited: Character, profiles: Profiles): Result<Character, string>
+local function newSanitised(
+	player: Player,
+	edited: Character,
+	profiles: Profiles,
+	prior: Character
+): Result<Character, string>
 	assert(SessionService.IsInitialized, `the session service isn't initialized`)
 	local main, secret = edited.Identities.Main, edited.Identities.Secret
 	if not secret then
@@ -354,15 +370,21 @@ local function newSanitised(player: Player, edited: Character, profiles: Profile
 	if secretRes.IsErr then
 		return secretRes
 	end
-	-- whatever the client made of it, what the identities of the game have the same is the hero's
-	return Result.ok(CharacterShareUtil.apply({
+	local character: Character = {
 		Id = edited.Id,
 		Powers = powersRes.Value,
 		Identities = {
 			Main = mainRes.Value,
 			Secret = secretRes.Value,
 		},
-	}, "Main"))
+	}
+	-- a slot that had its identities apart keeps them so for as long as a save changes none of what's shared: a
+	-- character that came over from an old game that way is only made one again when its player picks any of it anew
+	if getIfSharedKept(character, prior) then
+		return Result.ok(character)
+	end
+	-- whatever the client made of it, what the identities of the game have the same is the hero's
+	return Result.ok(CharacterShareUtil.apply(character, "Main"))
 end
 
 -- an item the list of its category leaves out is nobody's: nothing opens it + no row of an editor steps to it. what a
@@ -445,7 +467,7 @@ local function saveCharacter(player: Player, edited: Character): Result<Characte
 	if fightError then
 		return Result.err(fightError)
 	end
-	local characterRes = newSanitised(player, edited, profilesRes.Value)
+	local characterRes = newSanitised(player, edited, profilesRes.Value, prior)
 	if characterRes.IsErr then
 		return characterRes
 	end
@@ -657,10 +679,15 @@ function CharacterService:Sanitise(player: Player, edited: Character): Result<Ch
 	if profilesRes.IsErr then
 		return profilesRes
 	end
-	if not self.IsInitialized or not SessionService.IsInitialized or SessionService:Get(player).IsNone then
+	if not self.IsInitialized or not SessionService.IsInitialized then
 		return Result.err(`no slot holds the character`)
 	end
-	return newSanitised(player, edited, profilesRes.Value)
+	local sessionOpt = SessionService:Get(player)
+	local prior = if sessionOpt.IsSome then getCharacter(sessionOpt.Value.Save, edited.Id) else nil
+	if not prior then
+		return Result.err(`no slot holds the character`)
+	end
+	return newSanitised(player, edited, profilesRes.Value, prior)
 end
 
 -- the three below are what a save + a pick of a character are held to, for whoever stores one another way: a

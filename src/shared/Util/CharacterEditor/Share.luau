@@ -284,6 +284,16 @@ function Util.getIfColorMatched(character: Character): boolean
 	return true
 end
 
+-- whether two identities have what's shared the same: the shared items, + the skin + the backstory where those go
+-- along. where the game has the switch the hair color only counts while it has them matched
+function Util.getIfSharedEqual(identity: Identity, other: Identity, isColorMatched: boolean?): boolean
+	if not Util.IS_ANY then
+		return true
+	end
+	-- the other one dressed in what this one has of it is the other one itself only where they had all of it the same
+	return share(identity, other, IsColorLinked and isColorMatched == true) == other
+end
+
 -- an item that takes the color of a head of hair, in the color of the one among those items. any other item comes
 -- back as it is, + so does one that's worn with no hair
 function Util.tint(items: { Item }, item: Item): Item
