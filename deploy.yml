@@ -26,7 +26,7 @@
 universes:
   shl2:
     universe_id: 197125125
-    api_key_env: PUBLISH_ROBLOX_API_KEY
+    api_key_env: PUBLISH_ROBLOX_USER_API_KEY
     env:
       PROJECT_NAME: superhero-life-2
       MAP: roblox-city
@@ -51,7 +51,7 @@ universes:
 
   shl1:
     universe_id: 100160368 # the legacy game's own. its places stay "saved" until its saves are seen coming over
-    api_key_env: PUBLISH_ROBLOX_API_KEY
+    api_key_env: PUBLISH_ROBLOX_USER_API_KEY
     env:
       GAME: shl1
       PROJECT_NAME: superhero-life-1
