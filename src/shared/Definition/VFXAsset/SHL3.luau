@@ -55,8 +55,8 @@ local ANIMATIONS: { [AnimationKey]: AnimationDefinition } = {
 	Strike = { Url = Animation["shl-3"].ability["strike.rbxm"], Length = 0.8 },
 	RightFootKick = { Url = Animation["shl-3"].ability["right-foot-kick.rbxm"], Length = 0.8 },
 	GunShooting = { Url = Animation["shl-3"].ability["gun-shooting.rbxm"], Length = 0.25 },
-	-- its own upload of it is keyframe for keyframe the one that's shipped already
-	GunHolding = { Url = Animation.core.ability["gun-holding.rbxm"], Length = 4 },
+	-- the group's upload of the one the other games hold, keyframe for keyframe the old place's own
+	GunHolding = { Url = Animation["shl-3"].ability["gun-holding.rbxm"], Length = 4 },
 	FlightIdle = { Url = Animation["shl-3"].ability["flight-idle.rbxm"], Length = 4.5 },
 	FlightMovement = { Url = Animation["shl-3"].ability["flight-movement.rbxm"], Length = 4.5 },
 }

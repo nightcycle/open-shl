@@ -287,14 +287,16 @@ output_path = "Generated"
 "shl-3/prop/pizza-open.ogg" = { id = 22593428 }
 "shl-3/prop/watermelon-bite.ogg" = { id = 22772750 }
 
-# the same goes for asset/animation/shl-3, its lines are at the end of the table below
+# an animation only plays in a game of whoever uploaded it, + the games aren't all of one creator: shl1 + shl2 are a
+# user's, shl3 is the group's above. asphalt only uploads for the group, so it uploads no animation at all: the path
+# takes no folder + every key is a line of the table below
 [inputs.Animation]
-path = "asset/animation/{core,shl-2}/**"
+path = "asset/animation/{}/**"
 output_path = "Generated"
 
-# an animation only plays for whoever owns it, so a file here counts once `asphalt sync cloud` has uploaded it for the
-# creator above. until then every one of them stands for the upload it was exported from: take an entry out of this
-# table (or the whole table) + the file is uploaded in its place the next time the assets are synced to the cloud
+# each line is an upload a game can play. core + shl-2 are the user's, the uploads their files were exported from:
+# shl1 + shl2 play those. shl-3 is the group's + its lines are at the end: the old place's own uploads, + for what shl3
+# has of core the group's upload of that same file
 [inputs.Animation.web]
 "core/ability/bow-holding.rbxm" = { id = 910048046 }
 "core/ability/bow-shooting.rbxm" = { id = 910052477 }
@@ -333,6 +335,7 @@ output_path = "Generated"
 "shl-2/transition/spin.rbxm" = { id = 601411837 }
 "shl-3/ability/flight-idle.rbxm" = { id = 2074840040 }
 "shl-3/ability/flight-movement.rbxm" = { id = 2074837109 }
+"shl-3/ability/gun-holding.rbxm" = { id = 130447059849344 }
 "shl-3/ability/gun-shooting.rbxm" = { id = 2119726929 }
 "shl-3/ability/knife-jab.rbxm" = { id = 2119695754 }
 "shl-3/ability/knife-slash.rbxm" = { id = 2119704517 }
@@ -344,7 +347,10 @@ output_path = "Generated"
 "shl-3/ability/strike.rbxm" = { id = 2219387164 }
 "shl-3/emote/at-ease.rbxm" = { id = 2552017955 }
 "shl-3/emote/dab.rbxm" = { id = 2552088156 }
+"shl-3/emote/handcuffs.rbxm" = { id = 96214730613707 }
 "shl-3/emote/heroic-pose.rbxm" = { id = 2552078285 }
 "shl-3/emote/kneel.rbxm" = { id = 2552077550 }
 "shl-3/emote/mask.rbxm" = { id = 2552118581 }
+"shl-3/transition/flinch-1.rbxm" = { id = 134412568577889 }
+"shl-3/transition/flinch-2.rbxm" = { id = 72569159642052 }
 "shl-3/transition/spin.rbxm" = { id = 2219394134 }

@@ -13,12 +13,18 @@ export type TransformationDefinition = TransitionType.TransformationDefinition
 export type DeathDefinition = TransitionType.DeathDefinition
 type TransitionCatalogue = TransitionType.TransitionCatalogue
 -- Constants
--- one of the two plays when a hit leaves the character standing
+-- one of the two plays when a hit leaves the character standing. an animation only plays in a game of whoever
+-- uploaded it, so the game of the group has the group's upload of the same two
 local FLINCH = table.freeze({
-	ANIMATION_IDS = table.freeze({
+	ANIMATION_IDS = table.freeze(GameDefinition.tune({
 		Animation.core.transition["flinch-1.rbxm"],
 		Animation.core.transition["flinch-2.rbxm"],
-	}),
+	}, {
+		shl3 = {
+			Animation["shl-3"].transition["flinch-1.rbxm"],
+			Animation["shl-3"].transition["flinch-2.rbxm"],
+		},
+	})),
 	DURATION = 0.4,
 })
 local DEFAULT_TRANSFORMATION_STYLE: PseudoEnum.TransformationStyle = PseudoEnum.TransformationStyle.Spin

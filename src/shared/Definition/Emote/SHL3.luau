@@ -53,7 +53,7 @@ local CATALOGUE: EmoteCatalogue = {
 	-- the arms of the villains its jail holds: the cuffs are the second game's, so is how they're worn
 	Handcuffs = {
 		Name = "Handcuffs",
-		AnimationId = Animation.core.emote["handcuffs.rbxm"],
+		AnimationId = EMOTES["handcuffs.rbxm"],
 		IsLooped = true,
 		IsRooting = false,
 	},
