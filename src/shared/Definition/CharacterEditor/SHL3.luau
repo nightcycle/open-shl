@@ -28,9 +28,10 @@ local MiscType = require("@game/ReplicatedStorage/Shared/Type/Misc")
 type ChoiceDefinition = MiscType.ChoiceDefinition
 -- Constants
 local ROOT_KEY = EditorPageDefinition.ROOT_KEY
--- the server cuts a saved name + backstory down to the same lengths
+-- the server cuts a saved name + backstory down to the same lengths. a name is what the old creator let be typed, a
+-- backstory the longest it ever dealt: it let 140 be typed but stored the 250 of its own rolls, which come over whole
 local MAX_NAME_LENGTH = 20
-local MAX_BACKSTORY_LENGTH = 140
+local MAX_BACKSTORY_LENGTH = 250
 -- five steps each. a width is how broad the body is for its height, so a taller body of the same build is a wider one
 local SCALE: ScaleDefinition = table.freeze({
 	Heights = table.freeze({ 0.75, 0.9, 1, 1.2, 1.4 }),

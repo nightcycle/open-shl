@@ -783,19 +783,19 @@ return {
 		end
 	end),
 
-	-- a name is cut where the game cuts one. a backstory the old place dealt runs longer than any it let be typed:
-	-- it ends with its last whole word, the way one that's dealt here does
+	-- a name is cut where the game cuts one. a backstory longer than any the old place dealt ends with its last whole
+	-- word, the way one that's dealt here does
 	Texts = SpecUtil.newScenario(function()
 		local record = newRecord(15)
 		record[SUPER_INDEX][1] = string.rep("A", 25)
 		record[SECRET_INDEX][1] = 5
-		record[1] = string.rep("word ", 40)
+		record[1] = string.rep("word ", 60)
 		local character, report = convertRecord(record)
 		local main, secret = character.Identities.Main, getSecret(character)
 		assert(main.Profile.Name == string.rep("A", 20), `a long name came out as "{main.Profile.Name}"`)
 		assert(secret.Profile.Name == "", `a name that's a number came out as "{secret.Profile.Name}"`)
 		assert(
-			main.Profile.Backstory == string.rep("word ", 27) .. "word",
+			main.Profile.Backstory == string.rep("word ", 49) .. "word",
 			`a long backstory came out {#main.Profile.Backstory} long`
 		)
 		assert(secret.Profile.Backstory == main.Profile.Backstory, `the civilian has another backstory`)
