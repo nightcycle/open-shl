@@ -52,8 +52,8 @@ local HEADER = "id\tgames\ttype\ttarget\tsha256\tbatch\tnote"
 local COLUMN_DELIMITER = "\t"
 local PATH_DELIMITER = "/"
 -- the wrapper asphalt is run through, it is printed for whoever owns the upload + never run from here
-local UPLOAD_COMMAND = "UPLOAD_ASSETS=true sh scripts/proj/sync.sh"
-local SYNC_COMMAND = "sh scripts/proj/sync.sh"
+local UPLOAD_COMMAND = "UPLOAD_ASSETS=true sh scripts/build/sync.sh"
+local SYNC_COMMAND = "sh scripts/build/sync.sh"
 local STATE_NOTES: { [FileState]: string } = {
 	Missing = "not in the staging folder",
 	Unlisted = "the staged file is not the one the table lists",

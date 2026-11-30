@@ -77,11 +77,11 @@ fi
 
 mkdir -p "$(dirname "$OUT")"
 cd "$SNAP"
-eval "$(UNIVERSE="$UNIVERSE" PLACE="$PLACE" lune run scripts/proj/env.lune.luau)"
+eval "$(UNIVERSE="$UNIVERSE" PLACE="$PLACE" lune run scripts/build/env.lune.luau)"
 for PAIR in "$@"; do
 	export "$PAIR"
 done
 export PROJECT="snap.project.json"
-lune run scripts/proj/config.lune.luau
-lune run scripts/proj/build-config.lune.luau
+lune run scripts/build/config.lune.luau
+lune run scripts/build/build-config.lune.luau
 rojo build "$PROJECT" -o "$OUT"

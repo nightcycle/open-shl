@@ -7,4 +7,4 @@ if [ ! -d "Generated" ]; then
 fi
 
 pseudo-enum build
-lune run scripts/proj/build-config.lune.luau
+lune run scripts/build/build-config.lune.luau

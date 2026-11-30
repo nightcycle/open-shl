@@ -1,6 +1,6 @@
 --!strict
 -- prints what the pipeline builds one place of the deploy config with, as lines a shell takes in:
---   eval "$(UNIVERSE=shl2 PLACE=roleplay lune run scripts/proj/env.lune.luau)"
+--   eval "$(UNIVERSE=shl2 PLACE=roleplay lune run scripts/build/env.lune.luau)"
 -- from then on the build scripts of that terminal make the place the pipeline would. whatever another place of the
 -- config is built with + this one isn't gets unset, so going from one to the next leaves nothing of the last behind
 -- Services

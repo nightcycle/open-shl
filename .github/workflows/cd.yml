@@ -39,9 +39,9 @@ jobs:
       - name: install packages
         run: wally install
       - name: generate code
-        run: sh scripts/proj/code-gen.sh
+        run: sh scripts/build/code-gen.sh
       - name: resolve assets
-        run: UPLOAD_ASSETS=locked sh scripts/proj/sync.sh
+        run: UPLOAD_ASSETS=locked sh scripts/build/sync.sh
       - name: publish
         env:
           UNIVERSE: ${{ inputs.universe }}

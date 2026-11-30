@@ -15,7 +15,7 @@ local USAGE = "Usage: lune run scripts/ci/check-place.lune.luau <place.rbxl>"
 local PATH_DELIMITER = "/"
 -- nothing of the project goes there + studio doesn't list them, which is how a backdoor rides along in a place file
 local CSG_SERVICE_CLASS_NAMES = { "CSGDictionaryService", "NonReplicatedCSGDictionaryService" }
--- where scripts/proj/config.lune.luau puts code, a script anywhere else came in with a model
+-- where scripts/build/config.lune.luau puts code, a script anywhere else came in with a model
 local SCRIPT_MOUNT_PATHS = {
 	"ServerScriptService/Server",
 	"ServerScriptService/Data",

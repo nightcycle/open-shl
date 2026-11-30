@@ -86,8 +86,8 @@ do
 			print(`\nbuilding {universeName}/{placeName}`)
 			fs.writeDir(`{BUILD_PATH}/{universeName}`)
 			local isBuilt, msg = pcall(function()
-				run("lune", { "run", "scripts/proj/config.lune.luau" }, env)
-				run("lune", { "run", "scripts/proj/build-config.lune.luau" }, env)
+				run("lune", { "run", "scripts/build/config.lune.luau" }, env)
+				run("lune", { "run", "scripts/build/build-config.lune.luau" }, env)
 				run("rojo", { "build", projectPath, "-o", rbxlPath })
 			end)
 			-- whether it built or not, the project file was only there for this
@@ -106,7 +106,7 @@ do
 	end
 
 	-- the last place built isn't what a terminal or an open studio expects to find
-	run("lune", { "run", "scripts/proj/build-config.lune.luau" })
+	run("lune", { "run", "scripts/build/build-config.lune.luau" })
 	assert(#builds > 0, `nothing in the deploy config matches what was asked for`)
 
 	-- nothing goes out before all of it is built + every key is there, so a run that fails this far has changed no place

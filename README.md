@@ -54,7 +54,7 @@ Where each folder ends up in the place:
 git clone https://github.com/nightcycle/open-shl.git
 cd open-shl
 rokit install
-sh scripts/proj/init.sh
+sh scripts/build/init.sh
 ```
 
 `init.sh` writes the project file, generates code, installs packages, prepares the images and sounds for Studio,
@@ -80,17 +80,17 @@ the repository root:
 
 | Shortcut | What it does |
 | --- | --- |
-| `install-deps` | Installs the tools and packages (`scripts/proj/install-deps.sh`). |
-| `sync` | Prepares the images, sounds and animations for Studio (`scripts/proj/sync.sh`). |
+| `install-deps` | Installs the tools and packages (`scripts/build/install-deps.sh`). |
+| `sync` | Prepares the images, sounds and animations for Studio (`scripts/build/sync.sh`). |
 | `sourcemap` | Writes `sourcemap.json`, which the editor and the type checker read (`scripts/sourcemap.sh`). |
-| `build` | Builds `project.rbxl` from the current project file (`scripts/proj/rbxl.sh`). |
+| `build` | Builds `project.rbxl` from the current project file (`scripts/build/rbxl.sh`). |
 | `unpack <file.rbxm>` | Splits a Roblox model file into files Rojo can read (`scripts/util/unpack-rbxm.lune.luau`). |
 
 ### Building another game or place
 
 ```sh
-eval "$(UNIVERSE=shl3 PLACE=root lune run scripts/proj/env.lune.luau)"
-sh scripts/proj/init.sh
+eval "$(UNIVERSE=shl3 PLACE=root lune run scripts/build/env.lune.luau)"
+sh scripts/build/init.sh
 ```
 
 The first line sets, for this terminal only, every variable [deploy.yml](deploy.yml) builds that place with. The second
@@ -99,7 +99,7 @@ places are the names under each universe in `deploy.yml` (`root`, `roleplay`, `p
 
 ### Build switches
 
-Set any of these in the terminal before a build, for example `TESTS_ENABLED=true sh scripts/proj/init.sh`.
+Set any of these in the terminal before a build, for example `TESTS_ENABLED=true sh scripts/build/init.sh`.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ src/
 lib/         models: maps, characters and clothing, props, scenes, lighting, terrain (a folder per game)
 data/        data tables the server reads, a folder per game
 asset/       images, sounds and animations, named for the code by asphalt (Generated/Image, Audio, Animation)
-scripts/     proj/ builds, ci/ checks, cd/ publishes, util/ one-off tools
+scripts/     build/ builds, ci/ checks, cd/ publishes, util/ one-off tools
 .github/     ci.yml checks every push and pull request, cd.yml publishes
 deploy.yml   the places that are published and how each is built
 ```
@@ -258,7 +258,7 @@ Shared code runs in all three games. When the games need to differ:
 | Formatting | `stylua src scripts` | it changes nothing (`stylua --check src scripts`) |
 | Lint | `sh scripts/ci/lint.sh` | 0 errors, 0 warnings |
 | Types | `sh scripts/ci/analyze.sh` | no errors. The first run downloads Roblox's type definitions. It checks the game the terminal is set to, so switch games and run it again for each game you touched. |
-| Specs | `TESTS_ENABLED=true sh scripts/proj/init.sh`, then open `project.rbxl` and press Play | the Output shows `[test] N passed, 0 failed` |
+| Specs | `TESTS_ENABLED=true sh scripts/build/init.sh`, then open `project.rbxl` and press Play | the Output shows `[test] N passed, 0 failed` |
 | Every place builds | `DRY_RUN=true lune run scripts/cd/publish.lune.luau`, then `lune run scripts/ci/check-place.lune.luau build/<universe>/<place>.rbxl` for each place | 6 places built, 0 published, and `nothing wrong` for each |
 
 Never run the publish script without `DRY_RUN=true`.

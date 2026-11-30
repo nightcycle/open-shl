@@ -17,8 +17,8 @@ DEFINITIONS_URL="https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/$DEFIN
 DEFINITIONS_SHA256="586ca7282861c26003b657643a7d35ac24629aaa09c65e1e2276279f30d7c79d"
 
 echo "generating project + code"
-lune run scripts/proj/config.lune.luau
-sh scripts/proj/code-gen.sh
+lune run scripts/build/config.lune.luau
+sh scripts/build/code-gen.sh
 sh scripts/sourcemap.sh
 
 if [ -z "$DEFINITIONS" ]; then

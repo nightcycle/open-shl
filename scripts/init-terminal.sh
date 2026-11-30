@@ -21,15 +21,15 @@ sourcemap() {
 }
 
 build() {
-  sh scripts/proj/rbxl.sh "$@"
+  sh scripts/build/rbxl.sh "$@"
 }
 
 sync() {
-  sh scripts/proj/sync.sh "$@"
+  sh scripts/build/sync.sh "$@"
 }
 
 install-deps() {
-  sh scripts/proj/install-deps.sh "$@"
+  sh scripts/build/install-deps.sh "$@"
 }
 
 unpack() {
