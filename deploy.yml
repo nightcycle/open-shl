@@ -23,6 +23,12 @@
 #
 # the suit glitch of the old shl2 (either identity in the items of the other) is on in every place of shl2 + off in the
 # other games: a place of shl2 that wants it gone has SUIT_GLITCH_ENABLED: false in its `env`
+#
+# every place is either legacy, the game as it was played, or modern, the same game free to get better: IS_LEGACY in
+# its `env` says which + the code reads it from the build config. one that doesn't say is legacy. a modern place is
+# named after the legacy one it stands in for with "modern-" in front, which is how a modern build finds the places it
+# sends its players to: `modern-roleplay` + `modern-private-server` where a legacy one goes to `roleplay` +
+# `private-server`
 universes:
   shl2:
     universe_id: 197125125
@@ -36,40 +42,70 @@ universes:
         place_id: 508693446
         version_type: published # "saved" uploads a version without putting it live
         env:
+          IS_LEGACY: true
           MODE: combat
       roleplay:
         place_id: 718655742
         version_type: published
         env:
+          IS_LEGACY: true
           MODE: roleplay
-      # where every custom server is reserved, whoever sets one up picks what it plays by
+      # where every custom server of the legacy places is reserved, whoever sets one up picks what it plays by
       private-server:
         place_id: 907988423
         version_type: published
         env:
+          IS_LEGACY: true
           MODE: private-server
-
+      # the modern twin of root
+      modern-root:
+        place_id: 93515952224415
+        version_type: published
+        env:
+          IS_LEGACY: false
+          MODE: combat
+      modern-roleplay:
+        place_id: 74781715405215
+        version_type: published
+        env:
+          IS_LEGACY: false
+          MODE: roleplay
+      # where every custom server of the modern places is reserved
+      modern-private-server:
+        place_id: 121017794511715
+        version_type: published
+        env:
+          IS_LEGACY: false
+          MODE: private-server
   shl1:
-    universe_id: 100160368 # the legacy game's own. its places stay "saved" until its saves are seen coming over
+    universe_id: 100160368 # the legacy game's own
     api_key_env: PUBLISH_ROBLOX_USER_API_KEY
     env:
       GAME: shl1
       PROJECT_NAME: superhero-life-1
       MAP: shl1-city
-      # this game has no energy, no quests + one place: who fights is each player's own pick, made in the game
+      # this game has no energy, no quests + no place for another mode: who fights is each player's own pick, made in
+      # the game
       ENERGY_ENABLED: false
       QUESTS_ENABLED: false
       MODE_SELECT_ENABLED: false
     places:
-      # the only place of it. there's none for roleplay + none for private servers
-      root: # where the legacy game is played
+      # the place players land in. there's none for roleplay + none for private servers
+      root:
         place_id: 233688681
-        version_type: saved # a version is uploaded, the legacy game stays what's live
+        version_type: published
         env:
+          IS_LEGACY: true
           MODE: combat
-
+      # the modern twin of root
+      modern:
+        place_id: 111410805160881
+        version_type: published
+        env:
+          IS_LEGACY: false
+          MODE: combat
   shl3:
-    universe_id: 711879870 # the legacy game's own. its places stay "saved" until its saves are seen coming over
+    universe_id: 711879870 # the legacy game's own
     api_key_env: PUBLISH_ROBLOX_GROUP_API_KEY
     env:
       GAME: shl3
@@ -82,11 +118,27 @@ universes:
       # the place players land in. a private server is roblox's own here, there's no third place for one
       root:
         place_id: 2015093382
-        version_type: saved # a version is uploaded, the legacy game stays what's live
+        version_type: published
         env:
+          IS_LEGACY: true
+          MODE: combat
+      # the modern twin of root
+      modern-root:
+        place_id: 96845077134957
+        version_type: published
+        env:
+          IS_LEGACY: false
           MODE: combat
       roleplay:
         place_id: 2466832220
-        version_type: saved
+        version_type: published
         env:
+          IS_LEGACY: true
           MODE: roleplay
+      modern-roleplay:
+        place_id: 134567248880326
+        version_type: published
+        env:
+          IS_LEGACY: false
+          MODE: roleplay
+
