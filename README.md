@@ -17,8 +17,10 @@ what a pull request needs.
   - `GAME`: `shl1`, `shl2` (the default) or `shl3`.
   - `MODE`: `combat` (the default), `roleplay` or `private-server`.
   - `MAP`: which map is mounted, a folder under `lib/map`.
-- **[deploy.yml](deploy.yml) lists the six real places** and the variables each one is built with: SHL2's root,
-  roleplay and private-server places, SHL3's root and roleplay places, and SHL1's root place.
+- **[deploy.yml](deploy.yml) lists the real places** and the variables each one is built with: SHL2's root,
+  roleplay and private-server places, SHL3's root and roleplay places, and SHL1's root place. Each of those is the
+  **legacy** place (`IS_LEGACY: true`), the game as it was played, and has a **modern** twin (`IS_LEGACY: false`) in the
+  same universe where the game can be improved without changing the legacy one.
 - **The build writes those variables into `Generated/BUILD_CONFIG.luau`.** Code finds out which game it's in only
   through `Shared/Definition/Game`. Every place holds the code of all three games, but each module only ever loads its
   own game's parts (see [Code for more than one game](#code-for-more-than-one-game)).
@@ -95,7 +97,8 @@ sh scripts/build/init.sh
 
 The first line sets, for this terminal only, every variable [deploy.yml](deploy.yml) builds that place with. The second
 builds `project.rbxl` as that place. Restart `rojo serve` after switching. Universes are `shl1`, `shl2` and `shl3`;
-places are the names under each universe in `deploy.yml` (`root`, `roleplay`, `private-server`).
+places are the names under each universe in `deploy.yml` (`root`, `roleplay`, `private-server`, and their modern twins
+such as `modern-root`).
 
 ### Build switches
 
@@ -106,6 +109,7 @@ Set any of these in the terminal before a build, for example `TESTS_ENABLED=true
 | `GAME` | `shl2` | Which game is built. |
 | `MODE` | `combat` | Which mode the place plays. |
 | `MAP` | `roblox-city` | The folder mounted from `lib/map`, `lib/lighting` and `lib/terrain`. |
+| `IS_LEGACY` | `true` | `true` builds the game as it was played. `false` builds a modern place: code gates improvements behind `BUILD_CONFIG.IS_LEGACY`, and the place sends players to the `modern-` places of its universe. |
 | `PVP_ENABLED`, `ENERGY_ENABLED`, `QUESTS_ENABLED`, `MODE_SELECT_ENABLED` | on in `combat`, off otherwise | Combat rules a place can override. |
 | `TESTS_ENABLED` | `false` | The server runs every spec before it starts and prints `[test] N passed, M failed`. |
 | `STORIES_ENABLED` | `true` locally, `false` in published places | Keeps the UI Labs stories and the specs in the build. |
