@@ -211,6 +211,12 @@ local function checkItem(summary: Summary, group: string, category: string, item
 				else
 					summary.textureGroupCounts[textureGroup] = (summary.textureGroupCounts[textureGroup] or 0) + 1
 				end
+				-- a union keeps the colors of what it was made of unless it's told to wear its own
+				if inst:IsA("PartOperation") and not read(inst, "UsePartColor") then
+					fail(
+						`"{inst.Name}" is a union that keeps the colors of its parts, its texture group would never color it`
+					)
+				end
 			end
 		end
 		if inst.ClassName == "MeshPart" then
