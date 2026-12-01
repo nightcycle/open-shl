@@ -51,6 +51,7 @@ export type Costume = {
 type AvatarServiceImpl = {
 	__index: AvatarServiceImpl,
 	Dress: (self: AvatarService, player: Player) -> (),
+	TryOn: (self: AvatarService, player: Player, items: { Item }) -> (),
 	Arm: (self: AvatarService, player: Player) -> (),
 	PlayEffect: (self: AvatarService, character: Model, effect: EffectDefinition) -> (),
 	GetAppearance: (self: AvatarService, player: Player) -> Option<Appearance>,
@@ -69,6 +70,8 @@ export type AvatarService = typeof(setmetatable(
 		Spawned: Signal.Signal<Player, Model>,
 		_IsUnmasked: { [Player]: true? },
 		_Costumes: { [Player]: Costume? },
+		-- what the avatar that's out has on in place of the items of its look: tried on, gone with its next dress
+		_TriedOnItems: { [Player]: { Item }? },
 		-- the avatar of whoever came in behind a menu + wasn't let out of it since
 		_HeldAvatars: { [Player]: Model? },
 		_PlayerConnections: { [Player]: { RBXScriptConnection } },
@@ -217,7 +220,50 @@ local function getLook(self: AvatarService, player: Player): Option<Look>
 	if costume then
 		look.Appearance = wear(look.Appearance, costume.Items)
 	end
+	-- whatever the look would have the avatar in, what it tried on is what it wears
+	local triedOnItems = self._TriedOnItems[player]
+	if triedOnItems then
+		local appearance = table.clone(look.Appearance)
+		appearance.Items = triedOnItems
+		look.Appearance = table.freeze(appearance)
+	end
 	return Option.some(look)
+end
+
+-- puts the look of the player onto their avatar: the attributes + the tools right away, the items once the
+-- avatar took the description. the newest dress of an avatar wins, an older one that's still going is dropped
+local function dress(self: AvatarService, player: Player)
+	local character = player.Character
+	local lookOpt = getLook(self, player)
+	if not character or lookOpt.IsNone then
+		return
+	end
+	local look = lookOpt.Value
+	AttributeDefinition.set(character, AttributeDefinition.PersonaName, look.PersonaName)
+	-- the name is told on the player as well, for whoever lists everybody from where the avatar isn't in range
+	AttributeDefinition.set(player, AttributeDefinition.ActivePersonaName, look.PersonaName)
+	AttributeDefinition.set(player, AttributeDefinition.ActiveIdentityKey, look.IdentityKey)
+	AttributeDefinition.set(character, AttributeDefinition.IdentityKey, look.IdentityKey)
+	AttributeDefinition.set(character, AttributeDefinition.IsMasked, self:GetIfMasked(player))
+	if AbilityService.IsInitialized then
+		AbilityService:Grant(player, character, look.Grants)
+	end
+	-- the description is a web call, whoever asked for the dress can't wait on it
+	task.spawn(function()
+		local clothes = AppearanceUtil.getClothes(player)
+		local f = Future.timeout(AppearanceUtil.apply(character, look.Appearance, clothes), DRESS_TIMEOUT)
+		if f.IsCanceled then
+			return
+		end
+		if f.Value.IsErr then
+			for _, message in f.Value.Value do
+				warn(`appearance err: {message}`)
+			end
+		end
+		if self.IsInitialized and player.Character == character then
+			self.Dressed:Fire(player, character)
+		end
+	end)
 end
 
 -- yields. what the account of the player has on is asked for once, as their session starts: it's on no save. the
@@ -370,46 +416,27 @@ local function remove(self: AvatarService, player: Player)
 	self._PlayerConnections[player] = nil
 	self._IsUnmasked[player] = nil
 	self._Costumes[player] = nil
+	self._TriedOnItems[player] = nil
 	self._HeldAvatars[player] = nil
 end
 -- Class
 local AvatarService = {} :: AvatarServiceImpl
 AvatarService.__index = AvatarService
 
--- puts the look of the player onto their avatar: the attributes + the tools right away, the items once the
--- avatar took the description. the newest dress of an avatar wins, an older one that's still going is dropped
+-- the avatar that's out is put in the look of its player + in nothing else: what it tried on comes off with it
 function AvatarService:Dress(player: Player)
-	local character = player.Character
-	local lookOpt = getLook(self, player)
-	if not character or lookOpt.IsNone then
+	self._TriedOnItems[player] = nil
+	dress(self, player)
+end
+
+-- the avatar that's out is put in these items in place of the ones of its look: worn, never saved. they're on until
+-- its next dress, whatever that one is for. nothing for a player without an avatar
+function AvatarService:TryOn(player: Player, items: { Item })
+	if not self._PlayerConnections[player] or not player.Character then
 		return
 	end
-	local look = lookOpt.Value
-	AttributeDefinition.set(character, AttributeDefinition.PersonaName, look.PersonaName)
-	-- the name is told on the player as well, for whoever lists everybody from where the avatar isn't in range
-	AttributeDefinition.set(player, AttributeDefinition.ActivePersonaName, look.PersonaName)
-	AttributeDefinition.set(player, AttributeDefinition.ActiveIdentityKey, look.IdentityKey)
-	AttributeDefinition.set(character, AttributeDefinition.IdentityKey, look.IdentityKey)
-	AttributeDefinition.set(character, AttributeDefinition.IsMasked, self:GetIfMasked(player))
-	if AbilityService.IsInitialized then
-		AbilityService:Grant(player, character, look.Grants)
-	end
-	-- the description is a web call, whoever asked for the dress can't wait on it
-	task.spawn(function()
-		local clothes = AppearanceUtil.getClothes(player)
-		local f = Future.timeout(AppearanceUtil.apply(character, look.Appearance, clothes), DRESS_TIMEOUT)
-		if f.IsCanceled then
-			return
-		end
-		if f.Value.IsErr then
-			for _, message in f.Value.Value do
-				warn(`appearance err: {message}`)
-			end
-		end
-		if self.IsInitialized and player.Character == character then
-			self.Dressed:Fire(player, character)
-		end
-	end)
+	self._TriedOnItems[player] = table.freeze(table.clone(items))
+	dress(self, player)
 end
 
 -- hands the avatar that's out the powers of its look + nothing else: for whoever was kept from them, without a dress
@@ -515,6 +542,7 @@ return ServiceLocker(function(): AvatarService
 		Spawned = Signal.new() :: Signal.Signal<Player, Model>,
 		_IsUnmasked = {} :: { [Player]: true? },
 		_Costumes = {} :: { [Player]: Costume? },
+		_TriedOnItems = {} :: { [Player]: { Item }? },
 		_HeldAvatars = {} :: { [Player]: Model? },
 		_PlayerConnections = {},
 		_CleanUpCallbacks = {},

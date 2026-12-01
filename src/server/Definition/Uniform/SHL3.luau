@@ -62,8 +62,8 @@ local ROWS: { [string]: { Piece } } = {
 			},
 		},
 	},
-	-- on the way out of the prison. its cap is a hat that's sold: the pad is the point, whoever takes it off again has
-	-- to buy it
+	-- on the way out of the prison. its cap is a hat that's sold: the pad has it worn for as long as the uniform is on,
+	-- nobody comes to own it by that
 	GuardUniform = {
 		{
 			DefinitionId = "clothing_shirts_jacket",

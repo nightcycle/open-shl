@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 -- Packages
 local ServiceLocker = require("@game/ReplicatedStorage/Packages/ServiceLocker")
 -- Modules
+local AvatarService = require("@game/ServerScriptService/Server/Service/Avatar")
 local ItemAppearanceDefinition = require("@game/ReplicatedStorage/Shared/Definition/Appearance/Item")
 local MapDefinition = require("@game/ServerScriptService/Server/Definition/Map")
 local SessionService = require("@game/ServerScriptService/Server/Service/Session")
@@ -11,12 +12,10 @@ local UniformDefinition = require("@game/ServerScriptService/Server/Definition/U
 -- Types
 local AppearanceType = require("@game/ReplicatedStorage/Shared/Type/Character/Identity/Appearance")
 local CharacterType = require("@game/ReplicatedStorage/Shared/Type/Character")
-local SaveType = require("@game/ServerScriptService/Server/Type/Save")
 type Item = AppearanceType.Item
 type ItemGroup = AppearanceType.ItemGroup
 type TextureGroupKey = AppearanceType.TextureGroupKey
 type IdentityKey = CharacterType.IdentityKey
-type PlayerSave = SaveType.PlayerSave
 type UniformDefinition = UniformDefinition.UniformDefinition
 type UniformServiceImpl = {
 	__index: UniformServiceImpl,
@@ -31,13 +30,14 @@ export type UniformService = typeof(setmetatable(
 	{} :: UniformServiceImpl
 ))
 -- Constants
--- a uniform is what a civilian goes to work in, the hero keeps their costume
+-- a uniform is what a civilian goes to work in, the hero keeps their costume. it's only ever tried on: no save holds
+-- it, the civilian is back in their own clothes with the next dress of their avatar
 local IDENTITY_KEY: IdentityKey = "Secret"
 local CLOTHING_GROUP: ItemGroup = "clothing"
 -- the one kind of clothing that's part of a face rather than of an outfit
 local KEPT_CATEGORY = "glasses"
 -- seconds the props leave a player alone for once one of them dressed them. a touch is whatever the client of an
--- avatar says it is + two props stand close enough to be touched at once, each change is a save + a whole new dress
+-- avatar says it is + two props stand close enough to be touched at once, each change is a whole new dress
 local DRESS_COOLDOWN = 0.5
 -- Variables
 -- References
@@ -105,43 +105,29 @@ end
 
 local function onTouched(self: UniformService, player: Player, uniform: UniformDefinition)
 	assert(SessionService.IsInitialized, `the session service isn't initialized`)
+	assert(AvatarService.IsInitialized, `the avatar service isn't initialized`)
 	local sessionOpt = SessionService:Get(player)
-	local characterOpt = SessionService:GetActiveCharacter(player)
-	if sessionOpt.IsNone or characterOpt.IsNone then
+	-- what the avatar has on as it is, a uniform it tried on before this one included
+	local appearanceOpt = AvatarService:GetAppearance(player)
+	if sessionOpt.IsNone or appearanceOpt.IsNone then
 		return
 	end
 	if sessionOpt.Value.ActiveIdentityKey ~= IDENTITY_KEY or sessionOpt.Value.IsInMenu then
-		return
-	end
-	local characterId = characterOpt.Value.Id
-	local identity = characterOpt.Value.Identities[IDENTITY_KEY]
-	if not identity then
 		return
 	end
 	local dressTime = self._DressTimes[player]
 	if dressTime and os.clock() - dressTime < DRESS_COOLDOWN then
 		return
 	end
-	-- a prop is touched many times over while somebody stands on it, the save is only written for the first
-	local items = wear(identity.Appearance.Items, uniform)
-	if getIfSame(items, identity.Appearance.Items) then
+	-- a prop is touched many times over while somebody stands on it, the avatar is only dressed for the first
+	local wornItems = appearanceOpt.Value.Items
+	local items = wear(wornItems, uniform)
+	if getIfSame(items, wornItems) then
 		return
 	end
 	self._DressTimes[player] = os.clock()
-	-- the avatar is dressed again by whoever listens to the session, the same as after any other change of clothes
-	local saveRes = SessionService:Update(player, function(save: PlayerSave): PlayerSave?
-		for _, character in save.Characters do
-			local savedIdentity = character.Identities[IDENTITY_KEY]
-			if character.Id == characterId and savedIdentity then
-				savedIdentity.Appearance.Items = items
-				return save
-			end
-		end
-		return nil
-	end)
-	if saveRes.IsErr then
-		warn(`uniform err: {saveRes.Value}`)
-	end
+	-- the save is left as it is: the uniform is on the avatar + nowhere else
+	AvatarService:TryOn(player, items)
 end
 -- Class
 local UniformService = {} :: UniformServiceImpl
@@ -149,6 +135,7 @@ UniformService.__index = UniformService
 
 return ServiceLocker(function(): UniformService
 	assert(SessionService.IsInitialized, `the session service isn't initialized`)
+	assert(AvatarService.IsInitialized, `the avatar service isn't initialized`)
 	local self = setmetatable({
 		IsInitialized = true :: true,
 		_DressTimes = {},
