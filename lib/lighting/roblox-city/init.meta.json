@@ -67,7 +67,7 @@
       "Bool": true
     },
     "LightingStyle": {
-      "Enum": 0
+      "Enum": 1
     },
     "OutdoorAmbient": {
       "Color3": [
