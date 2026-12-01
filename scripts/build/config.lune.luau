@@ -13,9 +13,9 @@ local game = require("../modules/game")
 local rojo = require("../modules/rojo")
 -- Types
 -- Constants
-local PROJECT_PATH = process.env["PROJECT"] or "default.project.json"
-local PROJECT_NAME = process.env["PROJECT_NAME"] or "superhero-life"
-local MAP = process.env["MAP"] or "roblox-city"
+local DEFAULT_PROJECT_PATH = "default.project.json"
+local DEFAULT_PROJECT_NAME = "superhero-life"
+local DEFAULT_MAP = "roblox-city"
 -- the code is the same in every game, where its data, its items + its scenes come from isn't
 local GAME: game.GameId = game.getId(process.env["GAME"])
 local CONTENT = game.getContent(GAME)
@@ -29,9 +29,16 @@ local HARNESS_GLOBS = { "src/**/Harness", "src/**/Harness/**" }
 -- References
 -- Private Functions
 -- a .env file leaves a variable unset by giving it no value, so an empty string counts as unset
-local function getFlag(name: string, default: boolean): boolean
+local function getEnv(name: string): string?
 	local value = process.env[name]
 	if value == nil or value == "" then
+		return nil
+	end
+	return value
+end
+local function getFlag(name: string, default: boolean): boolean
+	local value = getEnv(name)
+	if value == nil then
 		return default
 	end
 	assert(value == "true" or value == "false", `{name} must be "true" or "false", received "{value}"`)
@@ -39,8 +46,10 @@ local function getFlag(name: string, default: boolean): boolean
 end
 -- Class
 do -- write in a do block now to make it easier to copy to other things later / turn into function / keep header more separate
+	local projectPath = getEnv("PROJECT") or DEFAULT_PROJECT_PATH
+	local map = getEnv("MAP") or DEFAULT_MAP
 	local project: rojo.ProjectJSON = {
-		name = PROJECT_NAME :: string,
+		name = getEnv("PROJECT_NAME") or DEFAULT_PROJECT_NAME,
 		tree = {
 			["$className"] = "DataModel",
 		},
@@ -154,11 +163,11 @@ do -- write in a do block now to make it easier to copy to other things later / 
 			StreamOutBehavior = "LowMemory",
 		} :: rojo.NodeProperties
 		node["Map"] = {
-			["$path"] = `lib/map/{MAP}`,
+			["$path"] = `lib/map/{map}`,
 		}
 		-- nothing is sculpted, it's only there to hold the clouds of the map
 		node["Terrain"] = {
-			["$path"] = `lib/terrain/{MAP}`,
+			["$path"] = `lib/terrain/{map}`,
 		}
 	end)
 
@@ -179,7 +188,7 @@ do -- write in a do block now to make it easier to copy to other things later / 
 
 	-- the sky + the look of the light are tuned for a map, so they're swapped out along with it
 	project.tree["Lighting"] = {
-		["$path"] = `lib/lighting/{MAP}`,
+		["$path"] = `lib/lighting/{map}`,
 	}
 
 	-- ui labs reads the stories + a server that's told to runs the specs, neither is there for a player. a build has
@@ -203,5 +212,5 @@ do -- write in a do block now to make it easier to copy to other things later / 
 		project.globIgnorePaths = globs
 	end
 
-	fs.writeFile(PROJECT_PATH, serde.encode("json", project, true))
+	fs.writeFile(projectPath, serde.encode("json", project, true))
 end
