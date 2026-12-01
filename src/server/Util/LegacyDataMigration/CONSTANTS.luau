@@ -210,9 +210,9 @@ return {
 		["b1031"] = BrickColor.new(1031),
 		["b1032"] = BrickColor.new(1032),
 	},
-	-- These historical names differ from the current Studio palette.
+	-- These historical names differ from the current Studio palette. A name the engine never had (the "Jango" of the
+	-- starter suits) isn't one of them: lune places an unknown name as teal, the engine as the grey the old game showed.
 	COLOR_ALIASES = {
-		["Jango"] = BrickColor.new(1018),
 		["Dirt brown"] = BrickColor.new(361),
 	},
 	ITEMS = {
