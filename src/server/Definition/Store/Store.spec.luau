@@ -55,8 +55,14 @@ local POSITION_LIMIT = Vector3.new(1000, 1000, 1000)
 local ROUND_TRIP_ITERATIONS = 64
 -- the name + the key of the store every save of a game sits in, a server that asks under another one finds nothing
 -- superhero life 2 was the only game there was when these went in, they stay where its saves have them
-local SHL2_KEYS =
-	table.freeze({ "Inventory", "BaseLayout", "IsApartmentLocked", "IsTutorialEnabled", "LastDailyRewardAt" })
+local SHL2_KEYS = table.freeze({
+	"Inventory",
+	"BaseLayout",
+	"IsApartmentLocked",
+	"IsTutorialEnabled",
+	"LastDailyRewardAt",
+	"AppliedPatches",
+})
 local PLAYER_STORE: PlayerStore = GameDefinition.pick({
 	-- it's still at its first version, a save of today is one
 	shl1 = function(): PlayerStore
@@ -72,8 +78,13 @@ local PLAYER_STORE: PlayerStore = GameDefinition.pick({
 		}
 	end,
 	shl2 = function(): PlayerStore
+		local function toFourth(document: { [string]: any })
+			document.Version = 4
+			document.AppliedPatches = nil
+		end
 		-- said whether it had been through the import, not which pass of it
 		local function toThird(document: { [string]: any })
+			toFourth(document)
 			document.Version = 3
 			document.IsLegacyImported = document.LegacyImportVersion >= 1
 			document.LegacyImportVersion = nil
@@ -94,7 +105,7 @@ local PLAYER_STORE: PlayerStore = GameDefinition.pick({
 			Name = "PlayerSave",
 			KeyFormat = "Player_%d",
 			Version = SaveType.SHL2_VERSION,
-			Earlier = { toFirst, toSecond, toThird },
+			Earlier = { toFirst, toSecond, toThird, toFourth },
 			ToImported = function(document: { [string]: any })
 				toSecond(document)
 				document.IsLegacyImported = true

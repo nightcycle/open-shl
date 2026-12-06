@@ -21,6 +21,8 @@ local NetworkService = require("@game/ServerScriptService/Server/Service/Network
 local ProductDefinition = require("@game/ReplicatedStorage/Shared/Definition/Product")
 local PseudoEnum = require("@game/ReplicatedStorage/Generated/PseudoEnum")
 local RemoteDefinition = require("@game/ReplicatedStorage/Shared/Definition/Remote")
+local SavePatchDefinition = require("@game/ServerScriptService/Server/Definition/SavePatch")
+local SavePatchUtil = require("@game/ServerScriptService/Server/Util/SavePatch")
 local SpawnDefinition = require("@game/ServerScriptService/Server/Definition/Spawn")
 local StoreDefinition = require("@game/ServerScriptService/Server/Definition/Store")
 -- Types
@@ -232,6 +234,33 @@ local function import(save: PlayerSave, patch: SavePatch, importVersion: number)
 	end)
 end
 
+-- yields only when a pending repair needs old data. the completed ids and repaired fields are handed to the data
+-- service together, so an interrupted or failed batch cannot leave a completion marker without its repair
+local function patchSave(
+	save: PlayerSave,
+	userId: number,
+	priorImportVersion: number,
+	getIfCanceled: () -> boolean
+): Result<PlayerSave, string>
+	local res = SavePatchUtil.run(save, SavePatchDefinition, SavePatchUtil.newContext(userId, priorImportVersion))
+	if getIfCanceled() or not DataService.IsInitialized then
+		return Result.err(`the load was canceled`)
+	end
+	local problem: string? = if res.IsErr then res.Value else nil
+	if res.IsOk then
+		if res.Value == save then
+			return res
+		end
+		local saved = DataService:Save(StoreDefinition.Player, userId, res.Value)
+		if saved.IsOk then
+			return res
+		end
+		problem = saved.Value
+	end
+	DataService:Release(StoreDefinition.Player, userId)
+	return Result.err(`save repair err: {tostring(problem)}`)
+end
+
 -- yields. the save that comes out is locked to this server + the data service holds it as it is. whoever cancels
 -- the load releases the save themselves
 local function load(userId: number, getIfCanceled: () -> boolean): Result<PlayerSave, string>
@@ -245,7 +274,7 @@ local function load(userId: number, getIfCanceled: () -> boolean): Result<Player
 	-- a save that had the pass of the importer there is by now is through with it. a game that takes over from nothing
 	-- has no importer + nobody to ask, its saves are left at 0: the day it's given one every one of them is still due
 	if LegacyImportService.IsInitialized and not LegacyImportService:GetIfDue(saveRes.Value.LegacyImportVersion) then
-		return saveRes
+		return patchSave(saveRes.Value, userId, saveRes.Value.LegacyImportVersion, getIfCanceled)
 	end
 	local patchRes: Result<SavePatch, string> = Result.err(`the legacy import service isn't initialized`)
 	local importVersion = 0
@@ -264,7 +293,7 @@ local function load(userId: number, getIfCanceled: () -> boolean): Result<Player
 			local save = import(saveRes.Value, patchRes.Value, importVersion)
 			local importRes = DataService:Save(StoreDefinition.Player, userId, save)
 			if importRes.IsOk then
-				return Result.ok(save)
+				return patchSave(save, userId, saveRes.Value.LegacyImportVersion, getIfCanceled)
 			end
 			problem = importRes.Value
 		else

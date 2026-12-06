@@ -1,5 +1,4 @@
 --!strict
--- Services
 -- Packages
 -- Modules
 local Image = require("@game/ReplicatedStorage/Generated/Image")
@@ -24,8 +23,6 @@ local FACE_NAMES: { [string]: string } = table.freeze({
 })
 local FACE_DEFAULTS: { [FaceSlot]: string } = table.freeze({
 	Eyebrows = "neutral",
-	Eyes = "neutral",
-	Mouth = "neutral",
 })
 -- every face is drawn the way its image is
 local FACE_TINTS: { [FaceSlot]: Color3 } = table.freeze({})
@@ -37,8 +34,8 @@ local FACES: FaceCatalogue = table.freeze({
 	Defaults = FACE_DEFAULTS,
 	Tints = FACE_TINTS,
 })
--- Variables
 -- References
+-- Global Variables
 -- Private Functions
 -- Class
 return FACES
