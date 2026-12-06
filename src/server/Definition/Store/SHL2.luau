@@ -31,6 +31,11 @@ local MIGRATIONS: { (document: { [string]: any }) -> { [string]: any } } = table
 		document.IsLegacyImported = nil
 		return document
 	end,
+	-- named repairs run after loading, when they can read the old stores. a schema migration never yields
+	function(document: { [string]: any }): { [string]: any }
+		document.AppliedPatches = {}
+		return document
+	end,
 })
 -- Variables
 -- References
@@ -51,6 +56,7 @@ local function newPlayerSave(): PlayerSave
 		LastDailyRewardAt = 0,
 		PurchaseIds = {},
 		LegacyImportVersion = 0,
+		AppliedPatches = {},
 	}
 	TableUtil.deepFreeze(out)
 	return out

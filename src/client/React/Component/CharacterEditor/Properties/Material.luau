@@ -1,20 +1,19 @@
 --!strict
 --!native
--- Services
 -- Packages
 local React = require("@game/ReplicatedStorage/Packages/React")
 local RobloxComponents = require("@game/ReplicatedStorage/Packages/RobloxComponents")
 -- Modules
 local Image = require("@game/ReplicatedStorage/Generated/Image")
 -- Components
--- Hooks
-local useFieldValue =
-	require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Hook/CharacterEditor/useFieldValue")
 -- Contexts
 local CharacterEditorFieldCallback =
 	require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Context/CharacterEditor/FieldCallback")
 local CharacterEditorFieldDefinition =
 	require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Context/CharacterEditor/FieldDefinition")
+-- Hooks
+local useFieldValue =
+	require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Hook/CharacterEditor/useFieldValue")
 -- Types
 local FieldTypes = require("./Types")
 export type Properties = FieldTypes.FieldProperties
@@ -31,7 +30,8 @@ local MATERIALS: { MaterialInfo } = {
 	{ MATERIAL = Enum.Material.Neon, ICON = Image["shl-2"].material["neon.png"] },
 	{ MATERIAL = Enum.Material.WoodPlanks, ICON = Image["shl-2"].material["wood-planks.png"] },
 	{ MATERIAL = Enum.Material.Slate, ICON = Image["shl-2"].material["slate.png"] },
-	{ MATERIAL = Enum.Material.Granite, ICON = Image["shl-2"].material["granite.png"] },
+	-- the imported granite image is a missing-asset placeholder; the client ships this material swatch
+	{ MATERIAL = Enum.Material.Granite, ICON = "rbxasset://textures/ui/LegacyRbxGui/Granite .png" },
 
 	{ MATERIAL = Enum.Material.Pebble, ICON = Image["shl-2"].material["pebble.png"] },
 	{ MATERIAL = Enum.Material.CorrodedMetal, ICON = Image["shl-2"].material["corroded-metal.png"] },
@@ -53,8 +53,8 @@ local MATERIALS: { MaterialInfo } = {
 	{ MATERIAL = Enum.Material.Ice, ICON = Image["shl-2"].material["ice.png"] },
 }
 local GRID_ROWS = math.ceil(#MATERIALS / GRID_COLUMNS)
--- Variables
 -- References
+-- Global Variables
 -- Private Functions
 local e = React.createElement
 -- Class

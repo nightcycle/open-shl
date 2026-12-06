@@ -1,5 +1,4 @@
 --!strict
--- Services
 -- Packages
 local IndexUtil = require("@game/ReplicatedStorage/Packages/IndexUtil")
 local SimpleTest = require("@game/ReplicatedStorage/Packages/SimpleTest")
@@ -7,11 +6,14 @@ local TableUtil = require("@game/ReplicatedStorage/Packages/TableUtil")
 local Parameter = SimpleTest.Parameter
 -- Modules
 local BaseConstructor = require("@game/ReplicatedStorage/Shared/Constructor/Base")
+local FaceUtil = require("@game/ReplicatedStorage/Shared/Util/Appearance/Face")
 local FurnitureDefinition = require("@game/ReplicatedStorage/Shared/Definition/Furniture")
 local ItemAppearanceDefinition = require("@game/ReplicatedStorage/Shared/Definition/Appearance/Item")
 local LegacyDataMigration = require("@game/ServerScriptService/Server/Util/LegacyDataMigration")
 local ProductDefinition = require("@game/ReplicatedStorage/Shared/Definition/Product")
+local RigUtil = require("@game/ReplicatedStorage/Shared/Util/Rig")
 local SpecUtil = require("@game/ServerScriptService/Server/Util/Spec")
+local StoreDefinition = require("@game/ServerScriptService/Server/Definition/Store")
 local ThemeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Theme")
 -- Types
 local CharacterType = require("@game/ReplicatedStorage/Shared/Type/Character")
@@ -23,11 +25,11 @@ local MAX_SLOT_COUNT = ProductDefinition.getCharacterSlotCount({ "ExtraCharacter
 local PAD_HEIGHT_OFFSET = FurnitureDefinition.PLACEMENT.PAD_HEIGHT_OFFSET
 -- the 12 numbers of a CFrame the way a piece of a base was stored: in the middle of its pad, a few studs up
 local PIECE_COMPONENTS = table.freeze({ 0, 5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1 })
--- Variables
-local OutfitNames: { string } = {}
 -- References
 local StarterSuits = IndexUtil.waitForPath("game/ServerScriptService/Data/legacy/starter-suits") :: Folder
 local Outfits = IndexUtil.waitForPath("game/ServerScriptService/Data/legacy/outfit") :: Folder
+-- Global Variables
+local OutfitNames: { string } = {}
 -- Private Functions
 -- a copy, the module of a fixture is shared with whoever else requires it
 local function read(folder: Folder, name: string): { any }
@@ -64,6 +66,63 @@ table.sort(OutfitNames)
 table.freeze(OutfitNames)
 -- Class
 return {
+	-- missing face items survive both the original import and every saved format. the renderer must honor that
+	-- absence without replaying the import over balances or character edits made afterwards
+	RemovedFaces = SpecUtil.newScenario(function()
+		local id = "optional-face-fixture"
+		local legacyIdentity: { any } = {
+			{ {} :: any, "Neutral", id, "None", "None" },
+			{ "", "" },
+			"Pastel brown",
+		}
+		local characters, problems = LegacyDataMigration.toCharacters({
+			{ id :: any, TableUtil.deepCopy(legacyIdentity), TableUtil.deepCopy(legacyIdentity) },
+		})
+		assert(#characters == 1 and #problems == 0, `the fabricated faceless slot wasn't imported`)
+		local save = TableUtil.deepCopy(StoreDefinition.Player.Default())
+		save.Characters = characters
+		save.ActiveCharacterId = id
+		save.LegacyImportVersion = 1
+		save.Balances = { Credits = 734, Gems = 19 }
+		local encoded = StoreDefinition.encode(StoreDefinition.Player, save)
+		assert(encoded.IsOk, `the migrated save couldn't be encoded`)
+		for version = 1, save.Version do
+			local document = TableUtil.deepCopy(encoded.Value :: { [string]: any })
+			document.Version = version
+			if version < 5 then
+				document.AppliedPatches = nil
+			end
+			if version < 4 then
+				document.IsLegacyImported = true
+				document.LegacyImportVersion = nil
+			end
+			if version < 3 then
+				document.Game = nil
+			end
+			if version == 1 then
+				document.ArtifactIds = {}
+			end
+			local decoded = StoreDefinition.decode(StoreDefinition.Player, document)
+			assert(decoded.IsOk, `the version {version} save couldn't be decoded`)
+			assert(SpecUtil.getIfEqual(decoded.Value, save), `the version {version} save lost data`)
+			local rig = Instance.new("Model")
+			local head = Instance.new("Part")
+			head.Name = RigUtil.FAKE_HEAD_NAME
+			head.Parent = rig
+			local ok, problem = pcall(function()
+				for _, identity in decoded.Value.Characters[1].Identities do
+					assert(identity, `the saved identity is missing`)
+					assert(#identity.Appearance.Items == 0, `the import added a face item`)
+					assert(FaceUtil.apply(rig, identity.Appearance).IsOk, `the saved appearance couldn't be drawn`)
+					assert(head:FindFirstChild("Eyes") == nil, `the version {version} save gained eyes`)
+					assert(head:FindFirstChild("Mouth") == nil, `the version {version} save gained a mouth`)
+				end
+			end)
+			rig:Destroy()
+			assert(ok, tostring(problem))
+		end
+	end),
+
 	-- every suit a new player starts out with makes it over whole, without the fixture being written to
 	StarterSuit = SimpleTest.Test.new(
 		{ Parameter.Integer.new("Suit", 1, #StarterSuits:GetChildren()) },
@@ -167,12 +226,35 @@ return {
 		assert(#characters == 1 and #problems == 0, `a slot without its styles was left out: {problems[1]}`)
 
 		local many: { unknown } = {}
-		for index = 1, MAX_SLOT_COUNT + 1 do
+		for index = 1, MAX_SLOT_COUNT + 3 do
 			many[index] = newSlot(`slot-{index}`, 1)
 		end
 		characters, problems = LegacyDataMigration.toCharacters(many)
-		assert(#characters == MAX_SLOT_COUNT, `a save came out with {#characters} slots`)
-		assert(#problems == 1, `the slot past the last one wasn't said to be left out`)
+		assert(#characters == MAX_SLOT_COUNT + 3, `a save lost an existing extra slot`)
+		assert(#problems == 0, `an existing extra slot was treated as an error`)
+		for index, character in characters do
+			assert(character.Id == `slot-{index}`, `slot {index} lost its id or order`)
+		end
+
+		many[MAX_SLOT_COUNT + 4] = NOTHING
+		many[MAX_SLOT_COUNT + 5] = newSlot("after-invalid", 2)
+		many[MAX_SLOT_COUNT + 6] = newSlot("slot-1", 3)
+		many[MAX_SLOT_COUNT + 8] = newSlot("after-hole", 3)
+		characters, problems = LegacyDataMigration.toCharacters(many)
+		assert(#characters == MAX_SLOT_COUNT + 5, `a bad extra slot cost a later valid one`)
+		assert(#problems == 3, `bad, duplicate or empty extra slots weren't reported`)
+		assert(characters[MAX_SLOT_COUNT + 4].Id == "after-invalid", `a valid extra slot moved`)
+		assert(characters[MAX_SLOT_COUNT + 5].Id == "after-hole", `a sparse extra slot was lost`)
+		local sourceIndices: { [string]: number }
+		characters, problems, sourceIndices = LegacyDataMigration.toCharacters({
+			[1] = newSlot("first", 1),
+			[1000000] = newSlot("far-slot", 2),
+		})
+		assert(#characters == 2 and #problems == 1, `a large gap wasn't reported compactly`)
+		assert(
+			sourceIndices["first"] == 1 and sourceIndices["far-slot"] == 1000000,
+			`the original slot indices were lost`
+		)
 
 		characters, problems = LegacyDataMigration.toCharacters({})
 		assert(#characters == 0 and #problems == 0, `a save without slots didn't come out empty`)

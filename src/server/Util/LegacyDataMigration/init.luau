@@ -1,5 +1,4 @@
 --!strict
--- Services
 -- Packages
 local TableUtil = require("@game/ReplicatedStorage/Packages/TableUtil")
 local Type = require("@game/ReplicatedStorage/Packages/Type")
@@ -13,7 +12,6 @@ local FreezeUtil = require("@game/ReplicatedStorage/Shared/Util/Freeze")
 local FurnitureDefinition = require("@game/ReplicatedStorage/Shared/Definition/Furniture")
 local ItemAppearanceDefinition = require("@game/ReplicatedStorage/Shared/Definition/Appearance/Item")
 local PowerDefinition = require("@game/ReplicatedStorage/Shared/Definition/Power")
-local ProductDefinition = require("@game/ReplicatedStorage/Shared/Definition/Product")
 local PseudoEnum = require("@game/ReplicatedStorage/Generated/PseudoEnum")
 local ThemeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Theme")
 -- Types
@@ -95,14 +93,14 @@ local NOTHING = "None"
 local HIDDEN_TAGS: { AppearanceType.HiddenTag } =
 	table.freeze({ "Hair" :: AppearanceType.HiddenTag, "Mask", "Hood", "MouthCover" })
 local MAX_TEXT_LENGTH: number = CONSTANTS.MAX_TEXT_LENGTH
--- no save held more slots or a hero more powers than the passes for them unlock, one a client tampered with can
-local MAX_SLOT_COUNT = ProductDefinition.getCharacterSlotCount({ "ExtraCharacterSlots" })
+-- powers are still held to what the game lets a hero use
 local MAX_POWER_COUNT = PowerDefinition.PASS_LIMIT
 local PLACEMENT = FurnitureDefinition.PLACEMENT
 -- the pieces of a base that show something, it's stored behind their CFrame
 local SUIT_DISPLAY_NAME = "Suit Display"
 local PEDESTAL_NAMES = table.freeze({ "Round Artifact Pedestal", "Square Artifact Pedestal" })
--- Variables
+-- References
+-- Global Variables
 local ItemIds: { [string]: string } = {}
 local MaterialNames: { [string]: Enum.Material } = {}
 -- every text of a save went through the coder of the old game, one that was a word of it ("Ice", "Tornado") is
@@ -112,7 +110,6 @@ local CodedTexts: { [string]: string } = {}
 local ArtifactIds: { [string]: string } = {}
 local FurnitureIds: { [string]: string } = {}
 local ThemeIds: { [string]: string } = {}
--- References
 -- Private Functions
 local function normalizeItemName(value: string): string
 	return (value:lower():gsub("%W", ""))
@@ -801,30 +798,36 @@ end
 -- everything below takes what a store of the old game held + answers with what made it over, next to a line for
 -- each thing that didn't. a save is never turned down as a whole over a part of it
 
-Module.toCharacters = function(slots: { [number]: unknown }): ({ Character }, { string })
+Module.toCharacters = function(slots: { [number]: unknown }): ({ Character }, { string }, { [string]: number })
 	local characters: { Character } = {}
 	local problems: { string } = {}
-	local length = getLength(slots)
-	if length > MAX_SLOT_COUNT then
-		table.insert(problems, `slots {MAX_SLOT_COUNT + 1} to {length}: a save holds up to {MAX_SLOT_COUNT}`)
+	local sourceIndices: { [string]: number } = {}
+	local indices: { number } = {}
+	for index in slots do
+		table.insert(indices, index)
 	end
-	for index = 1, math.min(length, MAX_SLOT_COUNT) do
+	table.sort(indices)
+	-- the old client could save extra slots. preserve every existing slot; creating slots stays server-controlled
+	-- walk actual entries so a sparse malformed list cannot require work or diagnostics for every missing index
+	local previousIndex = 0
+	for _, index in indices do
+		if index > previousIndex + 1 then
+			table.insert(problems, `slots {previousIndex + 1} to {index - 1}: empty`)
+		end
+		previousIndex = index
 		local characterRes = convertSlot(slots[index])
 		if characterRes.IsErr then
 			table.insert(problems, `slot {index}: {characterRes.Value}`)
 			continue
 		end
-		local isIdTaken = false
-		for _, other in characters do
-			isIdTaken = isIdTaken or other.Id == characterRes.Value.Id
-		end
-		if isIdTaken then
+		if sourceIndices[characterRes.Value.Id] then
 			table.insert(problems, `slot {index}: an earlier slot has its id`)
 			continue
 		end
+		sourceIndices[characterRes.Value.Id] = index
 		table.insert(characters, characterRes.Value)
 	end
-	return characters, problems
+	return characters, problems, sourceIndices
 end
 
 -- the old game kept one worn artifact per player + put it on whichever hero they played. here an artifact is an item

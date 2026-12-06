@@ -23,7 +23,7 @@ local Types = {}
 -- goes up whenever what a game keeps changes shape, along with a migration that takes its saves of the version before
 -- there. each game counts its own: a save is only ever read by the game that wrote it, so what one adds is no step
 -- for another
-Types.SHL2_VERSION = 4
+Types.SHL2_VERSION = 5
 -- no save of these two is kept yet. until a game is given its universe its shape is changed in place, without a
 -- migration
 Types.SHL3_VERSION = 1
@@ -69,6 +69,8 @@ export type PlayerSave = {
 	-- the version of the importer whose pass the save had, 0 for none. an importer that's ahead of it is still due: one
 	-- that came after the save did, or one that came back fixed
 	LegacyImportVersion: number,
+	-- named repairs completed with this document; currently stored by shl2, whose save version introduced the ledger
+	AppliedPatches: { [string]: boolean }?,
 	-- what only superhero life 2 keeps. it was the only game there was when these went in, they stay where its saves
 	-- have them instead of in a section. each is there in a save of that game + nowhere else
 	Inventory: BaseInventory?, -- the furniture + themes the player owns
@@ -124,6 +126,7 @@ do -- Types.SHL1PlayerSave, Types.SHL2PlayerSave, Types.SHL3PlayerSave
 	end
 	Types.SHL1PlayerSave = newValidator("shl1", Types.SHL1_VERSION, { SHL1 = Types.SHL1Section })
 	Types.SHL2PlayerSave = newValidator("shl2", Types.SHL2_VERSION, {
+		AppliedPatches = Type.map(Type.string, Type.boolean),
 		Inventory = BaseType.BaseInventory,
 		BaseLayout = BaseType.BaseLayout,
 		IsApartmentLocked = Type.boolean,

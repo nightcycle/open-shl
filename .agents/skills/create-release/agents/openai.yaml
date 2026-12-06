@@ -1,0 +1,4 @@
+interface:
+  display_name: "create-release"
+  short_description: "Prepare release notes and a production PR for review"
+  default_prompt: "Use $create-release to prepare everything currently in main for a release, write the release notes, and open a checked PR into production. Never merge or enable auto-merge on the production PR."

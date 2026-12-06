@@ -95,3 +95,8 @@ Compare the branch with current `main` and confirm that the PR contains the sele
 template rather than copying a stale template into this skill. A useful CLI CI check after PR creation is
 `gh pr checks <pr-number> --repo nightcycle/open-shl`; query the PR's current head and check status again after a
 correction. Report external blocks and pending jobs separately from failures caused by the implementation.
+
+Before merging, verify that the checks belong to the current PR head and have passed; use that SHA with
+`gh pr merge --match-head-commit`. Merge dependencies first, verify the resulting merged state, then delete the
+remote and local branches while preserving retained worktrees and their files. Check CI on the final merged `main`
+commit as well, since individually passing PRs can still introduce an integration failure.

@@ -1,6 +1,4 @@
 --!strict
--- Services
-local HttpService = game:GetService("HttpService")
 -- Packages
 local IndexUtil = require("@game/ReplicatedStorage/Packages/IndexUtil")
 -- Modules
@@ -37,9 +35,10 @@ local STORE_NAMES = table.freeze({
 local NOTHING = "None"
 -- the 12 numbers of a CFrame the way a piece of a base was stored
 local PIECE_COMPONENTS = table.freeze({ 0, 5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1 })
--- Variables
 -- References
+local HttpService = game:GetService("HttpService")
 local StarterSuits = IndexUtil.waitForPath("game/ServerScriptService/Data/legacy/starter-suits") :: Folder
+-- Global Variables
 -- Private Functions
 local function startData(): () -> ()
 	assert(not DataService.IsInitialized, `the data service is already initialized`)
@@ -86,6 +85,31 @@ local function newSlot(id: string, suitIndex: number): { unknown }
 end
 -- Class
 return {
+	ExtraSuits = SpecUtil.newScenario(function()
+		run(function(legacyImportService: LegacyImportService, fake: FakeDataStoreService)
+			local slots: { unknown } = {}
+			for index = 1, 23 do
+				local id = `extra-slot-{index}`
+				local identity: { any } = { { {} :: any, "Neutral", id, "None", "None" }, { "", "" }, "Pastel brown" }
+				slots[index] = { id :: any, identity, identity }
+			end
+			plant(fake, LegacyStoreDefinition.Characters, HttpService:JSONEncode(slots))
+			plant(fake, LegacyStoreDefinition.LastCharacterId, "extra-slot-23")
+			local imported = legacyImportService:Import(USER_ID)
+			assert(imported.IsOk, `the extra slots weren't imported: {tostring(imported.Value)}`)
+			local characters = imported.Value.Characters
+			assert(characters and #characters == 23, `the import truncated existing extra slots`)
+			assert(
+				characters[23].Id == "extra-slot-23" and imported.Value.ActiveCharacterId == "extra-slot-23",
+				`the last extra slot wasn't kept active`
+			)
+			assert(legacyImportService.Version == 1, `repair replayed the original importer`)
+			for _, call in fake:GetCalls() do
+				assert(call.Method == "GetAsync", `the import wrote an old store`)
+			end
+		end)
+	end),
+
 	-- a user the old stores hold nothing of gets an empty patch, their save keeps what it starts out with
 	Nothing = SpecUtil.newScenario(function()
 		run(function(legacyImportService: LegacyImportService, fake: FakeDataStoreService)

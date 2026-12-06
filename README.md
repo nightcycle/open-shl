@@ -202,6 +202,25 @@ Preflight requires the selected experiences' keys, reads all their states, adopt
 live plan before applying. Local checks cannot verify a production key's grants. Run
 `lune run scripts/ci/rollout.spec.lune.luau` for offline regressions using fabricated keys and local state only.
 
+### Preparing a production release
+
+Use the [create-release skill](.agents/skills/create-release/SKILL.md) to prepare all changes currently merged into
+`main` as a versioned release candidate. It writes `releases/vX.Y.Z.md` with the pinned main commit and release
+notes, then opens a PR into `production` for a human to review and merge. The skill never merges that PR or enables
+auto-merge. Use **Create a merge commit** for the production PR; squash/rebase loses the pinned source ancestry and
+is rejected before deployment. Unmerged feature PRs are excluded.
+
+Production PR CI validates the proposed merge, immutable release notes, source snapshot, and version. A production
+push repeats that validation before publishing any Roblox place. After the entire deployment succeeds, the `cd`
+workflow tags the deployed production commit and creates its GitHub release from the reviewed notes. Only that
+post-deployment job receives `contents: write`; it uses GitHub's built-in token and needs no new release secret.
+
+Failed deployments do not create a release. Retry the original production push workflow after resolving a failure;
+its release step safely reuses an identical tag/release and refuses to overwrite different metadata. Manual CD
+dispatches retain their existing place/build behavior and do not create GitHub releases. Local preparation uses
+`DRY_RUN=true` only. The metadata regression suite runs with
+`python -B -m unittest discover -s scripts/ci -p 'test_release.py' -v`.
+
 ## Project layout
 
 ```text
@@ -424,6 +443,41 @@ it, the cause, the fix, the games it affects and how you tested it. Fill in ever
 - It changes a number from the old games that isn't the bug.
 
 Merging a fix doesn't put it in the live games: maintainers publish from the `production` branch.
+
+### Repairing existing saves
+
+Use `server/Definition/Store` migrations when a saved document changes shape. SHL2 version 5 adds
+`AppliedPatches`, the completion ledger for repairs that run after loading and initial legacy conversion, before
+the player gets a session. The data store name and player keys stay the same.
+
+Add a module to `server/Definition/SavePatch/<Game>` and append it to that game's `Conversion` or `General` list.
+Conversion patches repair earlier imports using the old stores as context; general patches repair current saves
+without importing old data again. Each patch has a permanent unique `Id` and an `Apply(save, context)` function
+that edits the supplied draft and returns a `Result`. Conversion patches run first, in list order, followed by
+general patches. Never rename or reuse an applied ID; a later correction gets a new one.
+
+`context.Read(store)` reads a legacy store through the data service and caches it for that load. It never writes to
+the old store. `context.PriorImportVersion` says which conversion pass the save had before this load; zero means
+the initial conversion just ran. A repair must match characters by ID, preserve unrelated fields and subsequent
+edits, and leave characters without trustworthy old context alone. Errors and thrown exceptions discard the whole
+batch and leave it pending for the next join. Completed IDs and repaired fields are saved in the same document,
+so later joins skip them and do not read their old stores again.
+
+The first SHL2 repair restores the absence of eyes/mouth when the old identity omitted them and the current identity has
+the neutral default. Non-default choices stay. Historical saves have no face-edit history, so an intentionally
+chosen neutral face is indistinguishable from an unwanted one; this repair restores the old absence in that case.
+Edits made after the repair, including choosing neutral again, are protected by its completion marker. New imports
+already preserve absence and mark this repair complete without another legacy read.
+
+The next SHL2 conversion repair recovers valid original character slots beyond the former raw index limit of 20.
+It appends only missing IDs, leaves current characters and the active selection intact, and never restores deleted
+ordinary slots. Recovered names/backstories pass through the same filter as initial imports. New imports preserve
+every valid existing slot; the live editor still requires an existing slot ID and only grants new slots up to the
+player's entitlement limit.
+
+SHL1 and SHL3 currently have empty patch lists and keep their existing save formats. Before adding their first
+patch, add the ledger to that game's schema, default and version migration. Specs for the runner and repairs live
+under `server/Util/SavePatch`; use fabricated saves and an unpublished Studio place for validation.
 
 ## License
 
