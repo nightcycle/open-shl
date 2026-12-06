@@ -44,6 +44,14 @@ end
 local function readProject(path: string): any
 	return serde.decode("yaml", fs.readFile(`{path}/rollout.yml`))
 end
+
+local function withFile(path: string, contents: string, callback: () -> ())
+	local original = fs.readFile(path)
+	fs.writeFile(path, contents)
+	local ok, problem = pcall(callback)
+	fs.writeFile(path, original)
+	assert(ok, tostring(problem))
+end
 -- Class
 check("all configured places adopt their existing IDs and build paths", function()
 	local all: { Build } = {}
@@ -57,14 +65,41 @@ check("all configured places adopt their existing IDs and build paths", function
 	for _, release in releases do
 		local project = readProject(release.Project)
 		assert(project.state == "datastore")
+		assert(project.auth == "key-only")
+		assert(readProject(release.BootstrapProject).auth == "key-only")
+		assert(project.languages == nil and project.translations == nil)
 		assert(next(project.experience) and next(project.passes) and next(project.products))
 		local state = serde.decode("json", fs.readFile(release.Bootstrap))
 		assert(rollout.checkState(release, state))
+		for address in state.resources do
+			assert(not string.match(address, "^languages%.") and not string.match(address, "^translations%."))
+		end
 		for name, place in CONFIG.universes[release.Name].places do
 			assert(release.Bindings[`places.{name}`] == tostring(place.place_id))
 			assert(string.find(project.places[name].file, `build/{release.Name}/{name}.rbxl`, 1, true))
 		end
 	end
+end)
+
+check("project preparation refuses cookie auth, localization, and unmanaged adoption", function()
+	local path = "rollout/shl2/rollout.yml"
+	for _, change in { "auth", "languages", "translations" } do
+		local project = readProject("rollout/shl2")
+		project[change] = if change == "auth" then "allow-cookie" else { fr = {} }
+		withFile(path, serde.encode("json", project, true), function()
+			fails(function()
+				rollout.prepare(buildsOf("shl2"))
+			end)
+		end)
+	end
+	local bindingsPath = "rollout/shl2/bindings.json"
+	local bindings = serde.decode("json", fs.readFile(bindingsPath))
+	bindings["translations.fr"] = "fr"
+	withFile(bindingsPath, serde.encode("json", bindings, true), function()
+		fails(function()
+			rollout.prepare(buildsOf("shl2"))
+		end)
+	end)
 end)
 
 check("a place filter preserves labels and changes only the selected place", function()
@@ -124,7 +159,9 @@ check("all credentials and states are checked before the first write", function(
 	assert(calls == 0)
 	local events: { string } = {}
 	local report = serde.encode("json", { resources = {}, orders = {} })
-	rollout.release(releases, function(params: { string }): string
+	rollout.release(releases, function(params: { string }, env: deploy.Env?): string
+		assert(env and env.ROLLOUT_API_KEY == "fabricated-key")
+		assert(env.ROBLOSECURITY == nil)
 		local event = params[1]
 		if event == "state" then
 			event ..= ` {params[2]}`
@@ -146,27 +183,29 @@ check("all credentials and states are checked before the first write", function(
 			})
 		end
 		return report
-	end, { PUBLISH_ROBLOX_USER_API_KEY = "fabricated-key", ROBLOSECURITY = "fabricated-cookie" })
+	end, { PUBLISH_ROBLOX_USER_API_KEY = "fabricated-key" })
 	assert(table.concat(events, ",") == "state show,state push,plan,apply")
 end)
 
-check("a place-only release retains state labels removed from the full project", function()
-	local releases = rollout.prepare(buildsOf("shl2", "root"), "root")
-	local release = releases[1]
-	local state = serde.decode("json", fs.readFile(release.Bootstrap))
-	state.resources["passes.pendingRemoval"] = { id = "123" }
-	rollout.release(releases, function(params: { string }): string
-		if params[1] == "state" then
-			assert(params[2] == "show", "an existing state was overwritten")
-			return serde.encode("json", state)
+check("unmanaged state stops full and place-only releases before any plan or write", function()
+	for _, address in { "languages.fr", "translations.fr", "passes.pendingRemoval", "places.root~old" } do
+		for _, filtered in { false, true } do
+			local place = if filtered then "root" else nil
+			local releases = rollout.prepare(buildsOf("shl2", place), place)
+			local state = serde.decode("json", fs.readFile(releases[1].Bootstrap))
+			state.resources[address] = { id = "123" }
+			local calls = 0
+			local ok, problem = pcall(function()
+				rollout.release(releases, function(params: { string }): string
+					calls += 1
+					assert(params[1] == "state" and params[2] == "show", "unmanaged state reached a plan or write")
+					return serde.encode("json", state)
+				end, { PUBLISH_ROBLOX_USER_API_KEY = "fabricated-key" })
+			end)
+			assert(not ok and string.find(tostring(problem), address, 1, true))
+			assert(calls == 1)
 		end
-		local project = readProject(release.Project)
-		assert(next(project.passes.pendingRemoval) == nil)
-		if params[1] == "apply" then
-			return '{"plan":{"resources":[],"orders":[]},"apply":null}'
-		end
-		return serde.encode("json", { resources = {}, orders = {} })
-	end, { PUBLISH_ROBLOX_USER_API_KEY = "fabricated-key", ROBLOSECURITY = "fabricated-cookie" })
+	end
 end)
 
 check("a place-only release excludes new unbound resources", function()
@@ -184,6 +223,57 @@ check("a place-only release excludes new unbound resources", function()
 	end)
 	fs.writeFile(path, original)
 	assert(ok, tostring(problem))
+end)
+
+check("a place-only release preserves a configured resource already created remotely", function()
+	local path = "rollout/shl2/rollout.yml"
+	local project = readProject("rollout/shl2")
+	project.passes.futurePass = { name = "Future pass" }
+	withFile(path, serde.encode("json", project, true), function()
+		local releases = rollout.prepare(buildsOf("shl2", "root"), "root")
+		local release = releases[1]
+		local state = serde.decode("json", fs.readFile(release.Bootstrap))
+		state.resources["passes.futurePass"] = { id = "123" }
+		rollout.release(releases, function(params: { string }): string
+			if params[1] == "state" then
+				assert(params[2] == "show", "existing state was overwritten")
+				return serde.encode("json", state)
+			end
+			local filtered = readProject(release.Project)
+			assert(filtered.passes.futurePass and next(filtered.passes.futurePass) == nil)
+			assert(filtered.languages == nil and filtered.translations == nil)
+			if params[1] == "apply" then
+				return '{"plan":{"resources":[],"orders":[]},"apply":null}'
+			end
+			return '{"resources":[],"orders":[]}'
+		end, { PUBLISH_ROBLOX_USER_API_KEY = "fabricated-key" })
+	end)
+end)
+
+check("unmanaged state in a later experience prevents every adoption and plan", function()
+	local builds = buildsOf("shl1")
+	for _, build in buildsOf("shl3") do
+		table.insert(builds, build)
+	end
+	local releases = rollout.prepare(builds)
+	local calls = 0
+	local ok, problem = pcall(function()
+		rollout.release(releases, function(params: { string }): string
+			calls += 1
+			assert(params[1] == "state" and params[2] == "show", "a write or plan preceded the state checks")
+			if calls == 1 then
+				return "null"
+			end
+			local state = serde.decode("json", fs.readFile(releases[2].Bootstrap))
+			state.resources["translations.fr"] = { id = "fr" }
+			return serde.encode("json", state)
+		end, {
+			PUBLISH_ROBLOX_USER_API_KEY = "fabricated-user-key",
+			PUBLISH_ROBLOX_GROUP_API_KEY = "fabricated-group-key",
+		})
+	end)
+	assert(not ok and string.find(tostring(problem), "translations.fr", 1, true))
+	assert(calls == 2)
 end)
 
 check("a later experience failure prevents every apply", function()
@@ -214,7 +304,6 @@ check("a later experience failure prevents every apply", function()
 		end, {
 			PUBLISH_ROBLOX_USER_API_KEY = "fabricated-user-key",
 			PUBLISH_ROBLOX_GROUP_API_KEY = "fabricated-group-key",
-			ROBLOSECURITY = "fabricated-cookie",
 		})
 	end)
 	assert(plans == 2 and applies == 0)
@@ -288,19 +377,23 @@ end)
 -- the installed CLI validates the real project schema without real credentials or requests
 check("every rollout project passes offline doctor", function()
 	for name in CONFIG.universes do
-		-- doctor still checks whether required credential variables exist in offline mode; these are never sent
-		local result = process.exec("rollout", {
-			"doctor",
-			"--project",
-			`rollout/{name}`,
-			"--env",
-			"production",
-			"--offline",
-			"--json",
-		}, { env = { ROBLOSECURITY = "offline-fixture-cookie", ROLLOUT_API_KEY = "offline-fixture-key" } })
-		assert(result.ok, `offline doctor exited {result.code}: {string.sub(result.stdout .. result.stderr, -900)}`)
-		local report = serde.decode("json", result.stdout)
-		assert(report.healthy == true)
+		local release = rollout.prepare(buildsOf(name))[1]
+		for _, path in { `rollout/{name}`, release.Project, release.BootstrapProject } do
+			-- doctor still checks whether required credential variables exist in offline mode; these are never sent
+			local result = process.exec("rollout", {
+				"doctor",
+				"--project",
+				path,
+				"--env",
+				"production",
+				"--offline",
+				"--json",
+			}, { env = { ROLLOUT_API_KEY = "offline-fixture-key" } })
+			assert(result.ok, `offline doctor exited {result.code}: {string.sub(result.stdout .. result.stderr, -900)}`)
+			local report = serde.decode("json", result.stdout)
+			assert(report.healthy == true)
+			assert(#report.cookieProperties == 0 and #report.cookieWrites == 0)
+		end
 	end
 end)
 

@@ -1,53 +1,22 @@
-# Existing settings read on 2026-12-06. Omitted properties remain unmanaged.
+# Key-supported settings read on 2026-12-06. Localization and omitted properties remain unmanaged.
 # Place builds and destination IDs remain in deploy.yml; bindings adopt existing resources.
 state: datastore
+auth: key-only
 environments:
   production:
     universe: 711879870
 experience:
   active: true
-  genre: all
-  avatar:
-    type: r15
-    animation: playerChoice
-    collision: outerBox
-    jointPositioning: artistIntent
-  friendsOnly: true
-  paidAccess:
-    enabled: false
-    price: 0
-  privateServers:
-    allowed: true
-  studioAccessToApis: true
-  meshTextureApiAccess: false
-  rewardedAds: false
-  archived: false
   teamCreate: false
-  sourceLanguage: en
 places:
   root:
-    serverFill: reservedSlots
-    reservedSlots: 6
-    allowCopying: false
     file: ../../build/shl3/root.rbxl
   roleplay:
-    serverFill: robloxOptimized
-    reservedSlots: 9
-    allowCopying: false
     file: ../../build/shl3/roleplay.rbxl
-  place-87136178625921:
-    serverFill: robloxOptimized
-    reservedSlots: 15
-    allowCopying: true
+  place-87136178625921: {}
   modern-root:
-    serverFill: robloxOptimized
-    reservedSlots: 15
-    allowCopying: false
     file: ../../build/shl3/modern-root.rbxl
   modern-roleplay:
-    serverFill: robloxOptimized
-    reservedSlots: 15
-    allowCopying: false
     file: ../../build/shl3/modern-roleplay.rbxl
 passes:
   extraPowerSlots:
@@ -117,164 +86,3 @@ badges:
     name: Influencer Launcher
     description: You met an influencer in-game! And they threw eggs at you!
     enabled: true
-languages:
-  pt:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  es:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  zh-hant:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  zh-hans:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  fr:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  de:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  ko:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  ja:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  it:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  ru:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  id:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  th:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  tr:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  pl:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  vi:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  ar:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  hi:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  nl:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-translations:
-  nl:
-    name: Superheldenleven III
-    description: "Creëer je eigen held, vecht tegen superboeven en red de stad!\n\r\nSpelontwerp, kaartplanning, programmering,\
-      \ producent: CJ_Oyer\nPakken: Ryferion1\nMap: Ryferion1, GammaShock, iamHarrius\nUI-assets: Ep1cism\nUI-prototyping:\
-      \ KinqAustinn\nSpelicoon: Sarahdactyl\nTexturen: len_ny\nTool-iconen: De luide schreeuw"
-  vi:
-    name: Cuộc sống siêu anh hùng III
-    description: "Tạo anh hùng của riêng bạn, chiến đấu với các nhân vật phản diện siêu phàm, cứu thành phố!\n\r\nThiết kế\
-      \ trò chơi, Lập kế hoạch bản đồ, Lập trình, Nhà sản xuất: CJ_Oyer\nTrang phục: Ryferion1\nBản đồ: Ryferion1, GammaShock,\
-      \ iamHarrius\nTài sản UI: Ep1cism\nTạo mẫu UI: KinqAustinn\nBiểu Tượng Trò Chơi: Sarahdactyl\nKết cấu: len_ny\nBiểu\
-      \ tượng công cụ: TheLoudScream"
-  hi:
-    name: सुपर हीरो लाइफ III
-    description: "अपना अपना हीरो बनाओ, सुपर विलेनों से लड़ो, शहर को बचाओ!\n\r\nगेम डिजाइन, मैप प्लानिंग, प्रोग्रामिंग, निर्माता:\
-      \ CJ_Oyer \nसूट्स: राइफरियन1\nमैप: राइफरियन1, गैम्मा शॉक, आइएमहारियस\nयूजर इंटरफेस एसेट्स: एप1सिस्म \nयूजर इंटरफेस प्रोटोटाइपिंग:\
-      \ किन्क ऑस्टिन \nगेम आइकन: सराहडैक्टिल \nबनावट: लेन_नी \nटूल आइकन: द लाउड क्रिक"
-  ar:
-    name: حياة البطل الخارق III
-    description: "قم بإنشاء البطل الخاص بك ، وقاتل الأشرار الخارقين ، وأنقذ المدينة!\n\r\nتصميم اللعبة ، تخطيط الخرائط ، البرمجة\
-      \ ، المنتج: CJ_Oyer\nالأزياء: Ryferion1\nالخريطة: Ryferion1 ، GammaShock ، iamHarrius\nعناصر واجهة المستخدم: Ep1cism\n\
-      نموذج واجهة المستخدم: KinqAustinn\nأيقونة اللعبة: Sarahdactyl\nالنسيج: len_ny\nأيقونات الأداة: TheLoudScream"
-  tr:
-    name: Süper Kahraman Hayatı III
-    description: "Kendi kahramanını yarat, süper kötülerle savaş, şehri kurtar!\n\r\nOyun Tasarımı, Harita Planlanması, Yazılım,\
-      \ Yapımcı: CJ_Oyer\nTakım Elbiseleri: Ryferion1\nHarita: Ryferion1, GammaShock, iamHarrius\nArayüz Varlıkları: Ep1cism\n\
-      Kullanıcı Arayüzü Prototiplemesi: KinqAustinn\nOyun Simgesi: Sarahdactyl\nDokular: len_ny\nAraç Simgeleri: TheLoudScream"
-  th:
-    name: ชีวิตซุปเปอร์ฮีโร่ III
-    description: "สร้างฮีโร่ของคุณเอง, ต่อสู้กับคนร้ายสุดยอด, บันทึกเมือง!\n\r\nการออกแบบเกม, การวางแผนแผนที่, การเขียนโปรแกรม,\
-      \ ผู้ผลิต: CJ_Oyer\nชุดสูท: Ryferion1\nแผนที่: Ryferion1, GammaShock, iamHarrius\nทรัพยากร UI: Ep1cism\nการสร้างต้นแบบ\
-      \ UI: KinqAustinn\nไอคอนเกม: Sarahdactyl\nพื้นผิว: len_ny\nไอคอนเครื่องมือ: TheLoudScream"
-  pl:
-    name: Życie Superbohatera III
-    description: "Stwórz własnego bohatera, walcz z super złoczyńcami, ocal miasto!\n\r\nProjektowanie Gry, Planowanie Map,\
-      \ Programowanie, Producent: CJ_Oyer\nGarnitury: Ryferion1\nMapa: Ryferion1, GammaShock, iamHarrius\nAktywa interfejsu\
-      \ użytkownika: Ep1cism\nPrototypowanie interfejsu: KinqAustinn\nIkona gry: Sarahdactyl\nTekstury: len_ny\nIkony Narzędzi:\
-      \ TheLoudScream"
-  ru:
-    name: Жизнь супергероя III
-    description: "Создайте собственного героя, сражайтесь с суперзлодеями, спасите город!\n\r\nДизайн игры, планирование карт,\
-      \ программирование, продюсер: CJ_Oyer\nКостюмы: Ryferion1\nКарта: Ryferion1, GammaShock, iamHarrius\nАктивы интерфейса:\
-      \ Ep1cism\nПрототипирование интерфейса: KinqAustinn\nИконка игры: Sarahdactyl\nТекстуры: len_ny\nИконки инструментов:\
-      \ TheLoudScream"
-  id:
-    name: Kehidupan Superhero III
-    description: "Buat pahlawan Anda sendiri, lawan penjahat super, selamatkan kota!\n\r\nDesain Game, Perencanaan Peta, Pemrograman,\
-      \ Produser: CJ_Oyer\nSetelan: Ryferion1\nPeta: Ryferion1, GammaShock, iamHarrius\nAset UI: Ep1cism\nPrototipe UI: KinqAustinn\n\
-      Ikon Permainan: Sarahdactyl\nTekstur: len_ny\nIkon Alat: TheLoudScream"
-  pt:
-    name: Vida de Super-Herói III
-    description: "Crie seu próprio herói, lute contra super vilões, salve a cidade!\n\r\nDesign de Jogo, Planejamento de Mapas,\
-      \ Programação, Produtor: CJ_Oyer\nRoupas: Ryferion1\nMapa: Ryferion1, GammaShock, iamHarrius\nAtivos da Interface: Ep1cism\n\
-      Prototipagem da Interface: KinqAustinn\nÍcone do Jogo: Sarahdactyl\nTexturas: len_ny\nÍcones de Ferramenta: TheLoudScream"
-  es:
-    name: Vida de Superhéroe III
-    description: "¡Crea tu propio héroe, lucha contra súper villanos, salva la ciudad!\n\r\nDiseño de Juego, Planificación\
-      \ de Mapa, Programación, Productor: CJ_Oyer\nTrajes: Ryferion1\nMapa: Ryferion1, GammaShock, iamHarrius\nActivos de\
-      \ UI: Ep1cism\nPrototipado de UI: KinqAustinn\nIcono del Juego: Sarahdactyl\nTexturas: len_ny\nIconos de herramientas:\
-      \ TheLoudScream"
-  zh-hant:
-    name: 《超級英雄生活 III》
-    description: 大家期待已久的《超級英雄生活 III》登場了，歡迎！
-  fr:
-    name: Super vie de héros III
-    description: Bienvenue dans le jeu tant attendu Super vie de héros III.
-  ko:
-    name: 슈퍼 히어로 라이프 III
-    description: 오랫동안 기다리셨던 슈퍼 히어로 라이프 III에 오신 걸 환영합니다!
-  zh-hans:
-    name: 超级英雄的生活3
-    description: 让大家久等了，欢迎来到“超级英雄的生活3”！
-  ja:
-    name: スーパーヒーローライフ III
-    description: "お待ちかねのスーパーヒーローライフ IIIへようこそ！ \n\nゲームデザイン、マッププランニング、プログラミング、プロデューサー:CJ_Oyer \nスーツ:RyferionPrime \nマップ:RyferionPrime、GammaShock、iamHarrius\
-      \ \nUIアセット:Ep1cism \nUIプロトタイプ:KinqAustinn \nゲームアイコン:Sarahdactyl \nテクスチャ: len_ny \nツールアイコン:TheLoudScream"
-  de:
-    name: Superheld-Leben III
-    description: Willkommen zum langerwarteten Superheld-Leben III!
-  it:
-    name: Vita da Supereroe III
-    description: "Crea il tuo eroe, combatti i super cattivi, salva la città!\n\r\nGame Design, Map Planning, Programming,\
-      \ Produttore: CJ_Oyer\nAbiti: Ryferion1\nMappa: Ryferion1, GammaShock, iamHarrius\nRisorse dell'interfaccia utente:\
-      \ Ep1cism\nPrototipazione dell'interfaccia utente: KinqAustinn\nIcona del gioco: Sarahdactyl\nTexture: len_ny\nIcone\
-      \ degli strumenti: TheLoudScream"
-  zh_cjv:
-    name: 超级英雄的生活3
-    description: 让大家久等了，欢迎来到“超级英雄的生活3”！

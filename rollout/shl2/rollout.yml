@@ -1,79 +1,30 @@
-# Existing settings read on 2026-12-06. Omitted properties remain unmanaged.
+# Key-supported settings read on 2026-12-06. Localization and omitted properties remain unmanaged.
 # Place builds and destination IDs remain in deploy.yml; bindings adopt existing resources.
 state: datastore
+auth: key-only
 environments:
   production:
     universe: 197125125
 experience:
   active: true
-  genre: rpg
-  avatar:
-    type: r15
-    animation: playerChoice
-    collision: outerBox
-    jointPositioning: artistIntent
-  friendsOnly: true
-  paidAccess:
-    enabled: false
-    price: 0
-  privateServers:
-    allowed: false
-  studioAccessToApis: true
-  meshTextureApiAccess: false
-  rewardedAds: false
-  archived: false
   teamCreate: false
-  sourceLanguage: en
 places:
   root:
-    serverFill: robloxOptimized
-    reservedSlots: 6
-    allowCopying: false
     file: ../../build/shl2/root.rbxl
-  place-718655638:
-    serverFill: robloxOptimized
-    reservedSlots: 5
-    allowCopying: false
+  place-718655638: {}
   roleplay:
-    serverFill: robloxOptimized
-    reservedSlots: 5
-    allowCopying: false
     file: ../../build/shl2/roleplay.rbxl
   private-server:
-    serverFill: maximum
-    reservedSlots: 0
-    allowCopying: false
     file: ../../build/shl2/private-server.rbxl
-  place-1543196094:
-    serverFill: robloxOptimized
-    reservedSlots: 3
-    allowCopying: false
-  place-1730585434:
-    serverFill: robloxOptimized
-    reservedSlots: 3
-    allowCopying: false
-  place-1748574076:
-    serverFill: robloxOptimized
-    reservedSlots: 3
-    allowCopying: false
-  place-1882638316:
-    serverFill: robloxOptimized
-    reservedSlots: 3
-    allowCopying: false
+  place-1543196094: {}
+  place-1730585434: {}
+  place-1748574076: {}
+  place-1882638316: {}
   modern-roleplay:
-    serverFill: robloxOptimized
-    reservedSlots: 15
-    allowCopying: false
     file: ../../build/shl2/modern-roleplay.rbxl
   modern-root:
-    serverFill: robloxOptimized
-    reservedSlots: 15
-    allowCopying: false
     file: ../../build/shl2/modern-root.rbxl
   modern-private-server:
-    serverFill: robloxOptimized
-    reservedSlots: 15
-    allowCopying: false
     file: ../../build/shl2/modern-private-server.rbxl
 passes:
   combineHairs:
@@ -198,147 +149,3 @@ badges:
     name: Own the Toy!
     description: To people who own the virtual item unlocked by purchasing the real life Super Hero Life toys from Walmart.
     enabled: true
-languages:
-  es:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  de:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  pt:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  fr:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  ko:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  ja:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  it:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  ru:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  id:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  zh-hans:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  th:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  tr:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  zh-hant:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  pl:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  vi:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  ar:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  hi:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  nl:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-translations:
-  nl:
-    name: Superheldenleven II
-    description: Bedankt allemaal voor het helpen van SHL2 om 100 miljoen keer gespeeld te worden! In deze meest recente update
-      hebben we de RP-modus gefixt. SHL4 komt binnenkort!
-  hi:
-    name: सुपर हीरो लाइफ II
-    description: SHL2 को 100 मिलियन प्ले तक पहुंचने में मदद करने के लिए आप सभी को धन्यवाद! इस सबसे हालिया पैच में हमने आरपी
-      मोड को ठीक कर दिया है। SHL4 जल्द आ रहा है!
-  ar:
-    name: حياة البطل الخارق II
-    description: شكرًا لكم جميعًا على مساعدة SHL2 في الوصول إلى 100 مليون تشغيل! في هذا التحديث الأخير ، قمنا بإصلاح وضع RP.
-      SHL4 قادم قريبًا!
-  pl:
-    name: Życie Superbohatera II
-    description: Dziękujemy wszystkim za pomoc SHL2 w osiągnięciu 100 milionów odtworzeń! W najnowszej aktualizacji naprawiliśmy
-      tryb RP. SHL4 wkrótce!
-  vi:
-    name: Cuộc sống siêu anh hùng II
-    description: Cảm ơn tất cả các bạn đã giúp SHL2 đạt được 100 triệu lượt chơi! Trong bản vá mới nhất này, chúng tôi đã
-      sửa chế độ RP. SHL4 sắp ra mắt!
-  th:
-    name: ชีวิตซุปเปอร์ฮีโร่ II
-    description: ขอบคุณทุกคนที่ช่วยให้ SHL2 ถึง 100 ล้านครั้ง! ในแพทช์ล่าสุดนี้เราได้แก้ไขโหมด RP แล้ว SHL4 จะมาในเร็ว ๆ นี้!
-  zh-hant:
-    name: 超級英雄人生II
-    description: 謝謝大家協助 SHL2 達到 1 億次遊玩!在最新的更新中,我們修正了 RP 模式。SHL4 即將推出!
-  tr:
-    name: Süper Kahraman Hayatı II
-    description: SHL2'nin 100 milyon oyuna ulaşmasına yardım ettiğiniz için hepinize teşekkürler! Bu son güncellemede RP modunu
-      düzelttik. SHL4 yakında geliyor!
-  zh-hans:
-    name: 超级英雄生活II
-    description: 感谢大家帮助 SHL2 达到 1 亿次游戏!在最新的补丁中,我们已经修复了 RP 模式。SHL4 即将推出!
-  id:
-    name: Kehidupan Superhero II
-    description: Terima kasih semua untuk membantu SHL2 mencapai 100 juta bermain! Dalam patch terbaru ini kami telah memperbaiki
-      mode RP. SHL4 akan segera hadir!
-  pt:
-    name: Vida de Super-Herói II
-    description: Obrigado a todos por ajudar SHL2 a alcançar 100 milhões de reproduções! Neste patch mais recente, consertamos
-      o modo RP. SHL4 em breve!
-  fr:
-    name: Vie de super-héros II
-    description: Merci à tous d'avoir aidé SHL2 à atteindre 100 millions de plays! Dans ce dernier patch, nous avons corrigé
-      le mode RP. SHL4 arrive bientôt!
-  ko:
-    name: 슈퍼히어로 라이프 II
-    description: SHL2가 1억 회 플레이를 달성하도록 도와준 모두에게 감사해요! 최근 패치에서는 RP 모드를 수정했습니다. SHL4가 곧 출시될 예정입니다!
-  de:
-    name: Superheldenleben II
-    description: Danke euch allen, dass ihr SHL2 geholfen habt, 100 Millionen Spiele zu erreichen! In diesem neuesten Patch
-      haben wir den RP-Modus behoben. SHL4 kommt bald!
-  es:
-    name: Vida de Superhéroe II
-    description: ¡Gracias a todos por ayudar a SHL2 a alcanzar los 100 millones de reproducciones! En este parche más reciente,
-      hemos corregido el modo RP. ¡SHL4 próximamente!
-  ja:
-    name: スーパーヒーローライフII
-    description: SHL2が1億回再生数に達するのを手伝ってくれてありがとう!この最新パッチではRPモードを修正しました。SHL4がもうすぐ登場します!
-  it:
-    name: Vita di Supereroe II
-    description: Grazie a tutti per aver aiutato SHL2 a raggiungere i 100 milioni di play! In questa patch più recente abbiamo
-      risolto la modalità RP. SHL4 in arrivo presto!
-  ru:
-    name: Жизнь супергероя II
-    description: Спасибо всем за помощь SHL2 в достижении 100 миллионов воспроизведений! В этом последнем патче мы исправили
-      режим RP. SHL4 скоро появится!
-  zh_cjv:
-    name: 超级英雄生活II
-    description: 感谢大家帮助 SHL2 达到 1 亿次游戏!在最新的补丁中,我们已经修复了 RP 模式。SHL4 即将推出!

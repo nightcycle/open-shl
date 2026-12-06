@@ -6,8 +6,8 @@
 #
 # the ids aren't secrets. the open cloud key that publishes a universe is: `api_key_env` names the env variable it's
 # read from, which is a secret of the workflow (and a line of .env to publish from a terminal). shl1 + shl2 are a
-# user's + shl3 is the group's, so the group's universe is published with a key of the group's own. a key that
-# reaches all three can be set under both names
+# user's + shl3 is the group's, so the keys target those experiences separately. the group secret may hold a
+# user-owned key whose account can manage that group. a key that reaches all three can be set under both names
 #
 # `env` is what the build scripts are run with, the same variables they take from a terminal (GAME, MODE, MAP,
 # PROJECT_NAME, any flag of the build config). a universe that names no GAME is shl2. a place adds its own to those of

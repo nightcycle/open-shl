@@ -1,39 +1,17 @@
-# Existing settings read on 2026-12-06. Omitted properties remain unmanaged.
+# Key-supported settings read on 2026-12-06. Localization and omitted properties remain unmanaged.
 # Place builds and destination IDs remain in deploy.yml; bindings adopt existing resources.
 state: datastore
+auth: key-only
 environments:
   production:
     universe: 100160368
 experience:
   active: true
-  genre: rpg
-  avatar:
-    type: r15
-    animation: playerChoice
-    collision: outerBox
-    jointPositioning: artistIntent
-  friendsOnly: true
-  paidAccess:
-    enabled: false
-    price: 0
-  privateServers:
-    allowed: true
-  studioAccessToApis: true
-  meshTextureApiAccess: false
-  rewardedAds: false
-  archived: false
   teamCreate: false
-  sourceLanguage: en
 places:
   root:
-    serverFill: robloxOptimized
-    reservedSlots: 4
-    allowCopying: false
     file: ../../build/shl1/root.rbxl
   modern:
-    serverFill: robloxOptimized
-    reservedSlots: 15
-    allowCopying: false
     file: ../../build/shl1/modern.rbxl
 passes:
   moreSuits:
@@ -150,130 +128,3 @@ badges:
   test2:
     name: 'Test #2'
     enabled: true
-languages:
-  de:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  es:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  fr:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  id:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  it:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  ja:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  ko:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  pl:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  pt:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  ru:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  th:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  tr:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  vi:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  zh-hans:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-  zh-hant:
-    automaticTranslation: true
-    imageTranslation: false
-    nameTranslation: true
-translations:
-  zh-hans:
-    name: 超级英雄生活
-    description: Heya!所以这个游戏已经在我的个人资料页面上找到了各种续集。现在它已解锁,你们都可以从中学习并进行自己的非货币化粉丝编辑。享受!
-  zh-hant:
-    name: 超級英雄人生
-    description: 嘿!所以這場遊戲已在我的個人資料頁面找到各種續集。它現在已解鎖,讓你們所有人都可以從中學習並進行自己的非貨幣化粉絲編輯。享受!
-  ja:
-    name: スーパーヒーローライフ
-    description: Heya! だからこのゲームは、私のプロフィールページで見つけることができるさまざまな続編で継続されています。 それは今、あなた全員が学ぶことができ、あなた自身の非収益化ファン編集を行うことができます。 楽しんでください!
-  fr:
-    name: Vie de super-héros
-    description: Heya! Donc, ce jeu a été poursuivi dans diverses suites que vous pouvez trouver sur ma page de profil. Il
-      est maintenant déverrouillé pour que vous puissiez tous apprendre et faire vos propres modifications non monétisées.
-      Amusez-vous!
-  vi:
-    name: Cuộc sống siêu anh hùng
-    description: Heya! Vì vậy, trò chơi này đã được tiếp tục trong các phần tiếp theo khác nhau mà bạn có thể tìm thấy trên
-      trang hồ sơ của tôi. Bây giờ nó đã được mở khóa cho tất cả các bạn để học hỏi và thực hiện các chỉnh sửa người hâm mộ
-      không kiếm tiền của riêng bạn. Thưởng thức!
-  tr:
-    name: Süper Kahraman Hayat
-    description: Heya! Yani bu oyun profil sayfamda bulabileceğiniz çeşitli dizilerde sürdürülmüştür. Artık hepinizin öğrenmesi
-      ve kendi para kazanmayan hayran düzenlemelerini yapması için kilidi açıldı. Keyfini çıkarın!
-  es:
-    name: Vida de superhéroe
-    description: ¡Heya! Entonces este juego se ha continuado en varias secuelas que puedes encontrar en mi página de perfil.
-      Ahora está desbloqueado para que todos ustedes aprendan y hagan sus propias ediciones de ventilador sin monetizar. ¡Disfruta!
-  de:
-    name: Superheldenleben
-    description: Heya! Also wurde dieses Spiel in verschiedenen Sequels fortgesetzt, die Sie auf meiner Profilseite finden
-      können. Es ist jetzt freigeschaltet, damit Sie alle von ihnen lernen und Ihre eigenen nicht monetarisierten Fan-Bearbeitungen
-      vornehmen können. Viel Spaß!
-  id:
-    name: Kehidupan Pahlawan Super
-    description: Heya! Jadi game ini telah dilanjutkan dalam berbagai sekuel yang dapat Anda temukan di halaman profil saya.
-      Sekarang telah dibuka untuk Anda semua untuk belajar dari dan membuat edisi penggemar Anda sendiri yang tidak dimonetisasi.
-      Nikmati!
-  it:
-    name: Vita da Supereroe
-    description: Heya! Quindi questo gioco è stato continuato in vari sequel che puoi trovare nella mia pagina del profilo.
-      Ora è sbloccato per voi tutti per imparare e fare le vostre proprie edizioni per i fan non monetizzate. Divertiti!
-  ko:
-    name: 슈퍼히어로 라이프
-    description: 안녕하세요! 그래서이 게임은 내 프로필 페이지에서 찾을 수있는 다양한 속편으로 계속되었습니다. 이제 당신 모두가 배우고 자신의 수익화되지 않은 팬 편집을 할 수 있도록 해제되었습니다. 즐기십시오!
-  pl:
-    name: Życie Superbohatera
-    description: Heya! Więc ta gra została kontynuowana w różnych sekwencjach, które można znaleźć na mojej stronie profilu.
-      Jest teraz odblokowany dla was wszystkich, abyście mogli uczyć się i tworzyć własne niemonetyzowane edycje dla fanów.
-      Ciesz się!
-  pt:
-    name: Vida de Super-Herói
-    description: Heya! Então este jogo foi continuado em várias sequências que você pode encontrar na minha página de perfil.
-      Agora está desbloqueado para que todos vocês aprendam e façam suas próprias edições de fãs não monetizadas. Aproveite!
-  ru:
-    name: Жизнь супергероя
-    description: Хея! Так что эта игра была продолжена в различных продолжениях, которые вы можете найти на моей странице
-      профиля. Теперь он разблокирован, чтобы вы все могли учиться и вносить свои собственные немонетизированные редактировки
-      для фанатов. Наслаждайтесь!
-  th:
-    name: ชีวิตซุปเปอร์ฮีโร่
-    description: Heya! ดังนั้นเกมนี้จึงถูกดําเนินการต่อในผลสืบเนื่องต่างๆที่คุณสามารถหาได้ที่หน้าโปรไฟล์ของฉัน ตอนนี้ได้ปลดล็อกแล้วสําหรับพวกคุณทุกคนที่จะเรียนรู้จากและสร้างการแก้ไขแฟนคลับที่ไม่ใช่การสร้างรายได้ด้วยตัวเอง
-      สนุก!
-  zh_cjv:
-    name: 超级英雄生活
-    description: Heya!所以这个游戏已经在我的个人资料页面上找到了各种续集。现在它已解锁,你们都可以从中学习并进行自己的非货币化粉丝编辑。享受!

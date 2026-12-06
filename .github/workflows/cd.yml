@@ -51,8 +51,6 @@ jobs:
           # one line per `api_key_env` of deploy.yml
           PUBLISH_ROBLOX_USER_API_KEY: ${{ secrets.PUBLISH_ROBLOX_USER_API_KEY }}
           PUBLISH_ROBLOX_GROUP_API_KEY: ${{ secrets.PUBLISH_ROBLOX_GROUP_API_KEY }}
-          # configuration and localization properties use cookie-only Roblox APIs
-          ROBLOSECURITY: ${{ secrets.ROLLOUT_ROBLOSECURITY }}
         run: lune run scripts/cd/publish.lune.luau
       - name: retain rollout plans and reports
         if: always()

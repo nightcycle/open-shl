@@ -21,6 +21,7 @@ export type Release = {
 	Bootstrap: string,
 	BootstrapProject: string,
 	Bindings: { [string]: string },
+	Managed: { [string]: boolean },
 	PlaceFilter: string?,
 }
 type Run = (params: { string }, env: deploy.Env?) -> string
@@ -136,8 +137,19 @@ Module.prepare = function(builds: { Build }, placeFilter: string?): { Release }
 		local project = serde.decode("yaml", fs.readFile(`{source}/rollout.yml`))
 		local bindings = serde.decode("json", fs.readFile(`{source}/bindings.json`)) :: { [string]: string }
 		assert(project.state == "datastore", `{source} must keep CI state in the experience`)
+		assert(project.auth == "key-only", `{source} must use auth: key-only`)
+		assert(project.languages == nil and project.translations == nil, `{source} must leave localization unmanaged`)
 		assert(project.environments.production.universe == universe.universe_id, `{source} names another universe`)
 		assert(bindings.experience == tostring(universe.universe_id), `{source} adopts another universe`)
+		local managed: { [string]: boolean } = { experience = true }
+		for _, section in { "places", "passes", "products", "badges" } do
+			for label in project[section] or {} do
+				managed[`{section}.{label}`] = true
+			end
+		end
+		for address in bindings do
+			assert(managed[address], `{source} binds unmanaged resource {address}; reconcile its configuration first`)
+		end
 		local selected: { [string]: Build } = {}
 		for _, build in group do
 			assert(
@@ -183,7 +195,7 @@ Module.prepare = function(builds: { Build }, placeFilter: string?): { Release }
 		end
 		local destination = `build/rollout/{groupName}`
 		fs.writeDir(destination)
-		-- JSON is valid YAML and preserves apostrophes and multiline localization text through Lune's encoder
+		-- JSON is valid YAML and preserves apostrophes and multiline descriptions through Lune's encoder
 		fs.writeFile(`{destination}/rollout.yml`, serde.encode("json", project, true))
 		local patchPath = `{destination}/patches/saved-version.yml`
 		if versionType == "saved" then
@@ -212,6 +224,7 @@ Module.prepare = function(builds: { Build }, placeFilter: string?): { Release }
 			`{bootstrapProject}/rollout.yml`,
 			serde.encode("json", {
 				state = "local",
+				auth = "key-only",
 				environments = { [ENVIRONMENT] = { universe = universe.universe_id } },
 			}, true)
 		)
@@ -223,6 +236,7 @@ Module.prepare = function(builds: { Build }, placeFilter: string?): { Release }
 			Bootstrap = bootstrap,
 			BootstrapProject = bootstrapProject,
 			Bindings = bindings,
+			Managed = managed,
 			PlaceFilter = placeFilter,
 		})
 	end
@@ -242,6 +256,12 @@ Module.checkState = function(release: Release, state: any): boolean
 		next(state.resources) ~= nil,
 		"rollout state already exists but has no bindings; reconcile it before deploying"
 	)
+	for address in state.resources do
+		assert(
+			release.Managed[address],
+			`{release.Name}: remote state binds unmanaged resource {address}; reconcile state manually before deploying; no resource will be removed automatically`
+		)
+	end
 	for address, id in release.Bindings do
 		local held = state.resources[address]
 		assert(held and held.id == id, `{release.Name}: state binding {address} differs; reconcile it before deploying`)
@@ -261,8 +281,7 @@ Module.release = function(releases: { Release }, execute: Run?, environment: dep
 	for _, release in releases do
 		local key = inherited[release.ApiKeyEnv]
 		assert(key and key ~= "", `the key of {release.Name} is read from {release.ApiKeyEnv}, which isn't set`)
-		assert(inherited.ROBLOSECURITY and inherited.ROBLOSECURITY ~= "", "the managed settings require ROBLOSECURITY")
-		environments[release.Name] = { ROLLOUT_API_KEY = key, ROBLOSECURITY = inherited.ROBLOSECURITY }
+		environments[release.Name] = { ROLLOUT_API_KEY = key }
 	end
 	-- read every state before initializing any of them or publishing a place
 	for _, release in releases do

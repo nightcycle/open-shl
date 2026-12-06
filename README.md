@@ -120,9 +120,14 @@ Set any of these in the terminal before a build, for example `TESTS_ENABLED=true
 
 The production workflow builds every selected place first, then uses the pinned version of
 [rollout](https://github.com/nightcycle/rollout) to plan and apply the release. `deploy.yml` remains the source of
-build variables and destination IDs. `rollout/shl1`, `rollout/shl2`, and `rollout/shl3` hold each experience's managed
-settings, places, passes, developer products, badges, enabled languages, and localized names/descriptions. These
-settings were read from the existing experiences; omitted properties and image uploads remain unmanaged.
+build variables and destination IDs. `rollout/shl1`, `rollout/shl2`, and `rollout/shl3` manage experience activation,
+Team Create, place files, passes, developer products, and badges through Open Cloud API keys. Every source and
+generated project requires `auth: key-only`; the workflow needs no Roblox login cookie.
+
+Localization stays untouched: languages, translations, source language, and their state bindings are absent from
+the release projects. Other cookie-only properties, including avatar settings, genre, friends-only access, paid
+access, private-server availability, server fill, reserved slots, and place copying, also remain unmanaged. Change
+those through Creator Dashboard. Omitting these settings does not reset their values on Roblox.
 
 Each project's `bindings.json` adopts existing Roblox IDs. Keep a label stable when editing its settings. Renaming
 one requires a matching `rollout state mv` before deployment; changing or removing an adopted binding requires
@@ -131,8 +136,12 @@ purchase or spending flags. Never substitute newly created pass/product IDs for 
 
 State stays in rollout's own data store inside each experience, separate from player saves. On the first release,
 the workflow adopts the checked-in IDs only when no rollout state exists. Existing state must match those IDs;
-an empty, conflicting, or unsettled state stops the release rather than resetting it. Every writer of that state
-must use the same serialized `cd` workflow, or wait until it is idle before a manual state operation.
+an empty, conflicting, or unsettled state stops the release rather than resetting it. A remote binding absent from
+the source project also stops every selected release before any plan or write, including `PLACE` releases. In
+particular, state that previously managed localization needs manual reconciliation first: inspect and back up the
+state, then deliberately forget only the unmanaged bindings without deleting the Roblox resources. The workflow
+never performs that migration automatically. Every writer of that state must use the same serialized `cd` workflow,
+or wait until it is idle before a manual state operation.
 
 The workflow still publishes only from `production`. A `DRY_RUN=true` run builds and generates the rollout projects
 locally without running a plan, touching remote state, or applying changes. `UNIVERSE` selects an experience.
@@ -142,17 +151,56 @@ project with a saved-version override; it does not put that place version live. 
 skipped properties before the first resource update. Plans, state snapshots, and apply reports are retained as
 workflow artifacts; an interrupted apply can have completed some updates, so inspect its reports before retrying.
 
-Before the first production release, configure:
+Before the first production release, create the following repository secrets using the
+[Creator Dashboard API key setup](https://create.roblox.com/docs/cloud/auth/api-keys):
 
-- `PUBLISH_ROBLOX_USER_API_KEY` and `PUBLISH_ROBLOX_GROUP_API_KEY`, as before, with the resource and rollout-state
-  scopes listed by `rollout doctor --project rollout/<game> --env production --offline`.
-- The repository secret `ROLLOUT_ROBLOSECURITY`, for the cookie-only settings and localization APIs. The workflow
-  passes it as `ROBLOSECURITY`; no cookie belongs in a project file or command argument.
+| Secret | Experience targets |
+| --- | --- |
+| `PUBLISH_ROBLOX_USER_API_KEY` | SHL1 `100160368` and SHL2 `197125125` |
+| `PUBLISH_ROBLOX_GROUP_API_KEY` | SHL3 `711879870` |
 
-The offline doctor lists scopes without making requests. The deployment preflight requires both credentials,
-reads existing state for all selected experiences, adopts missing state, and then reviews every live plan before
-applying. A successful local build does not prove production credentials or permissions. Run the offline release
-regression checks with `lune run scripts/ci/rollout.spec.lune.luau`; they use fabricated credentials and local state.
+The second secret's name identifies the group experience; it does not require a group-owned credential. User-owned
+keys can access group resources when the owning account has the necessary group permissions. For each key, select
+the relevant experiences in every API system that supports experience restrictions. Legacy systems do not advertise
+experience targets and apply to resources the account can manage; those grants cannot all be confined to these IDs.
+
+The following operations cover the current projects and rollout 0.9.0's endpoints. API system and operation names
+combine into scopes, for example `game-pass:read`. See Roblox's
+[scope catalog](https://create.roblox.com/docs/cloud/reference/scopes.md).
+
+| API system | Operations | Used for |
+| --- | --- | --- |
+| `universe-places` | `write` | Upload saved or published place versions |
+| `universe.place` | `read` | Read place-version history |
+| `legacy-universe` | `manage` | Read/update experience activation |
+| `legacy-team-collaboration` | `manage` | Read/update Team Create |
+| `game-pass` | `read`, `write` | Read/update passes |
+| `developer-product` | `read`, `write` | Read/update developer products |
+| `legacy-universe.badge` | `write`, `manage-and-spend-robux` | The documented scopes for updating badge configuration; see below |
+| `universe-datastores.objects` | `read`, `create`, `update`, `delete` | Read/write rollout state and acquire/release its lock |
+
+Restrict the data-store permissions to the store named **`rollout`** within each selected experience. Its entries
+are `state` and `lock`; no player-save store access is needed. Deleting the lock requires the `delete` operation.
+Add `universe-datastores.versions:list` on that same store only if you also need `rollout state history`. The release
+path does not list stores or entries and does not require those permissions. Roblox documents named-store access
+in its [data-store guide](https://create.roblox.com/docs/cloud/guides/data-stores).
+
+Roblox's [badge PATCH reference](https://create.roblox.com/docs/cloud/reference/features/badges.md) and the pinned
+spec list both badge scopes above, while the scope catalog describes `write` as granting updates. The narrower
+grant has not been verified against Roblox here; the table follows the endpoint's documented list. Having a scope
+does not make this workflow create paid badges: releases never pass rollout's purchase or spending flags.
+
+The pinned place endpoint is `POST /universes/v1/{universeId}/places/{placeId}/versions`, documented with
+`universe-places:write` for both version types in the
+[Places reference](https://create.roblox.com/docs/cloud/reference/features/places.md). The newer Assets API guide's
+`universe:publish` scope belongs to a different endpoint and does not replace the pinned endpoint's grant.
+
+`rollout doctor --project rollout/<game> --env production --offline` validates configuration without requests.
+Version 0.9.0 also lists read scopes for resource kinds this project does not use and includes creation scopes in
+its write report; use the table above for this release's permissions rather than granting that entire list.
+Preflight requires the selected experiences' keys, reads all their states, adopts missing state, and reviews every
+live plan before applying. Local checks cannot verify a production key's grants. Run
+`lune run scripts/ci/rollout.spec.lune.luau` for offline regressions using fabricated keys and local state only.
 
 ## Project layout
 
