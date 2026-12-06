@@ -140,6 +140,10 @@ check("all credentials and states are checked before the first write", function(
 		elseif event == "apply" then
 			assert(table.find(params, "--yes") and table.find(params, "--publish"))
 			assert(not table.find(params, "--allow-purchases") and not table.find(params, "--allow-spending"))
+			return serde.encode("json", {
+				plan = { resources = {}, orders = {} },
+				apply = { succeeded = true, resources = {}, orders = {} },
+			})
 		end
 		return report
 	end, { PUBLISH_ROBLOX_USER_API_KEY = "fabricated-key", ROBLOSECURITY = "fabricated-cookie" })
@@ -158,8 +162,28 @@ check("a place-only release retains state labels removed from the full project",
 		end
 		local project = readProject(release.Project)
 		assert(next(project.passes.pendingRemoval) == nil)
+		if params[1] == "apply" then
+			return '{"plan":{"resources":[],"orders":[]},"apply":null}'
+		end
 		return serde.encode("json", { resources = {}, orders = {} })
 	end, { PUBLISH_ROBLOX_USER_API_KEY = "fabricated-key", ROBLOSECURITY = "fabricated-cookie" })
+end)
+
+check("a place-only release excludes new unbound resources", function()
+	local path = "rollout/shl2/rollout.yml"
+	local original = fs.readFile(path)
+	local project = serde.decode("yaml", original)
+	project.passes.futurePass = { name = "Future pass" }
+	project.products.futureProduct = { name = "Future product" }
+	fs.writeFile(path, serde.encode("json", project, true))
+	local ok, problem = pcall(function()
+		local release = rollout.prepare(buildsOf("shl2", "root"), "root")[1]
+		local filtered = readProject(release.Project)
+		assert(filtered.passes.futurePass == nil and filtered.products.futureProduct == nil)
+		assert(filtered.passes.extraSaveSlots and release.Bindings["passes.extraSaveSlots"])
+	end)
+	fs.writeFile(path, original)
+	assert(ok, tostring(problem))
 end)
 
 check("a later experience failure prevents every apply", function()
@@ -202,10 +226,44 @@ check("incomplete plans stop before apply", function()
 			{ resources = { { address = "places.root", skipped = { { name = "file", reason = "missing scope" } } } } },
 			{ resources = {}, unsettledCreates = { { address = "passes.vip" } } },
 			{ resources = { { address = "places.root", unconfirmed = { { name = "file" } } } } },
+			{ resources = { { address = "ads.example", unjudged = { { name = "budget" } } } } },
+			{ resources = {}, orders = { { outcome = "unconfirmed" } } },
 		}
 	do
 		fails(function()
 			rollout.ensureComplete(report)
+		end)
+	end
+end)
+
+check("apply envelopes accept confirmed writes and no-ops but reject incomplete results", function()
+	local changed = { resources = { { address = "places.root", action = "update" } }, orders = {} }
+	rollout.ensureApplied({
+		plan = changed,
+		apply = { succeeded = true, resources = { { address = "places.root", outcome = "updated" } }, orders = {} },
+	})
+	rollout.ensureApplied(serde.decode("json", '{"plan":{"resources":[{"action":"none"}],"orders":[]},"apply":null}'))
+	for _, envelope in
+		{
+			{ resources = {}, orders = {} }, -- the CLI's result is never a flat report
+			{ plan = changed }, -- a successful no-op cannot contain unapplied changes
+			{ plan = { resources = {}, orders = { { section = "places" } } } },
+			{ plan = changed, apply = { succeeded = false, resources = {} } },
+			{
+				plan = changed,
+				apply = {
+					succeeded = true,
+					resources = { { address = "places.root", unconfirmed = { { name = "file" } } } },
+				},
+			},
+			{
+				plan = { resources = { { address = "places.root", skipped = { { name = "file" } } } } },
+				apply = { succeeded = true, resources = {} },
+			},
+		}
+	do
+		fails(function()
+			rollout.ensureApplied(envelope)
 		end)
 	end
 end)

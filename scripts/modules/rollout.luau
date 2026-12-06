@@ -74,21 +74,38 @@ local function preserveUnselected(release: Release, state: any)
 end
 
 local function ensureComplete(report: any)
+	assert(type(report) == "table", "rollout returned no report")
 	assert(report.succeeded ~= false, "rollout did not complete the apply; see the saved report")
 	assert(type(report.resources) == "table", "rollout returned no resource report")
 	for _, resource in report.resources do
 		assert(#(resource.skipped or {}) == 0, `rollout skipped properties of {resource.address}; see the saved report`)
 		assert(#(resource.unconfirmed or {}) == 0, `rollout could not confirm {resource.address}; see the saved report`)
 		assert(#(resource.held or {}) == 0, `rollout held changes to {resource.address}; see the saved report`)
+		assert(#(resource.unjudged or {}) == 0, `rollout could not judge {resource.address}; see the saved report`)
 		assert(resource.outcome ~= "failed", `rollout failed {resource.address}; see the saved report`)
 	end
 	assert(#(report.unsettledCreates or {}) == 0, "rollout has unsettled creates; see the saved report")
 	for _, order in report.orders or {} do
 		assert(not order.skipped, "rollout skipped an ordering change; see the saved report")
 		assert(
-			order.outcome ~= "failed" and order.outcome ~= "skipped",
+			order.outcome ~= "failed" and order.outcome ~= "skipped" and order.outcome ~= "unconfirmed",
 			"rollout did not finish ordering; see the saved report"
 		)
+	end
+end
+
+local function ensureApplied(envelope: any)
+	assert(type(envelope) == "table", "rollout returned no apply envelope")
+	ensureComplete(envelope.plan)
+	if envelope.apply ~= nil then
+		assert(envelope.apply.succeeded == true, "rollout did not confirm a successful apply")
+		ensureComplete(envelope.apply)
+	else
+		-- the pinned CLI returns apply: null only when its successful plan has nothing to apply
+		for _, resource in envelope.plan.resources do
+			assert(resource.action == "none", `rollout returned no apply result for {resource.address}`)
+		end
+		assert(#(envelope.plan.orders or {}) == 0, "rollout returned no result for ordering changes")
 	end
 end
 -- Class
@@ -155,7 +172,9 @@ Module.prepare = function(builds: { Build }, placeFilter: string?): { Release }
 					versionType = requestedVersion
 					properties.file = absolute(build.rbxlPath)
 				elseif placeFilter then
-					values[label] = {}
+					-- unbound labels describe future creates, not existing resources to preserve. labels already
+					-- present in remote state are also restored by preserveUnselected before the live plan
+					values[label] = if bindings[`{section}.{label}`] then {} else nil
 				elseif section == "places" then
 					-- a place without a configured build still keeps its existing settings
 					properties.file = nil
@@ -231,6 +250,7 @@ Module.checkState = function(release: Release, state: any): boolean
 end
 
 Module.ensureComplete = ensureComplete
+Module.ensureApplied = ensureApplied
 
 -- only called after every selected place builds; dry runs never enter this function
 Module.release = function(releases: { Release }, execute: Run?, environment: deploy.Env?)
@@ -283,7 +303,7 @@ Module.release = function(releases: { Release }, execute: Run?, environment: dep
 		end
 		local raw = command(params, environments[release.Name])
 		fs.writeFile(`{release.Project}/apply.json`, raw)
-		ensureComplete(serde.decode("json", raw))
+		ensureApplied(serde.decode("json", raw))
 		print(`rollout applied {release.Name}; report: {release.Project}/apply.json`)
 	end
 end
