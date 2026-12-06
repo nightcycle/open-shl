@@ -116,6 +116,44 @@ Set any of these in the terminal before a build, for example `TESTS_ENABLED=true
 | `HARNESS_ENABLED` | follows `STORIES_ENABLED`; always off when published | A dev-only bridge AI agents use to drive a running game. |
 | `SUIT_GLITCH_ENABLED` | `true` in SHL2 only | SHL2's suit glitch: either identity can wear items made for the other. |
 
+### Release configuration with rollout
+
+The production workflow builds every selected place first, then uses the pinned version of
+[rollout](https://github.com/nightcycle/rollout) to plan and apply the release. `deploy.yml` remains the source of
+build variables and destination IDs. `rollout/shl1`, `rollout/shl2`, and `rollout/shl3` hold each experience's managed
+settings, places, passes, developer products, badges, enabled languages, and localized names/descriptions. These
+settings were read from the existing experiences; omitted properties and image uploads remain unmanaged.
+
+Each project's `bindings.json` adopts existing Roblox IDs. Keep a label stable when editing its settings. Renaming
+one requires a matching `rollout state mv` before deployment; changing or removing an adopted binding requires
+reconciling state first. New resources can be added to the project, but automated releases do not enable rollout's
+purchase or spending flags. Never substitute newly created pass/product IDs for the ones existing players own.
+
+State stays in rollout's own data store inside each experience, separate from player saves. On the first release,
+the workflow adopts the checked-in IDs only when no rollout state exists. Existing state must match those IDs;
+an empty, conflicting, or unsettled state stops the release rather than resetting it. Every writer of that state
+must use the same serialized `cd` workflow, or wait until it is idle before a manual state operation.
+
+The workflow still publishes only from `production`. A `DRY_RUN=true` run builds and generates the rollout projects
+locally without running a plan, touching remote state, or applying changes. `UNIVERSE` selects an experience.
+`PLACE` restricts changes to that place and preserves all other resource labels/settings. Without `PLACE`, the
+release also applies the selected experiences' managed settings. `version_type: saved` uses a separate generated
+project with a saved-version override; it does not put that place version live. All plans must succeed without
+skipped properties before the first resource update. Plans, state snapshots, and apply reports are retained as
+workflow artifacts; an interrupted apply can have completed some updates, so inspect its reports before retrying.
+
+Before the first production release, configure:
+
+- `PUBLISH_ROBLOX_USER_API_KEY` and `PUBLISH_ROBLOX_GROUP_API_KEY`, as before, with the resource and rollout-state
+  scopes listed by `rollout doctor --project rollout/<game> --env production --offline`.
+- The repository secret `ROLLOUT_ROBLOSECURITY`, for the cookie-only settings and localization APIs. The workflow
+  passes it as `ROBLOSECURITY`; no cookie belongs in a project file or command argument.
+
+The offline doctor lists scopes without making requests. The deployment preflight requires both credentials,
+reads existing state for all selected experiences, adopts missing state, and then reviews every live plan before
+applying. A successful local build does not prove production credentials or permissions. Run the offline release
+regression checks with `lune run scripts/ci/rollout.spec.lune.luau`; they use fabricated credentials and local state.
+
 ## Project layout
 
 ```text
