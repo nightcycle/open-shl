@@ -13,7 +13,6 @@ local FreezeUtil = require("@game/ReplicatedStorage/Shared/Util/Freeze")
 local FurnitureDefinition = require("@game/ReplicatedStorage/Shared/Definition/Furniture")
 local ItemAppearanceDefinition = require("@game/ReplicatedStorage/Shared/Definition/Appearance/Item")
 local PowerDefinition = require("@game/ReplicatedStorage/Shared/Definition/Power")
-local ProductDefinition = require("@game/ReplicatedStorage/Shared/Definition/Product")
 local PseudoEnum = require("@game/ReplicatedStorage/Generated/PseudoEnum")
 local ThemeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Theme")
 -- Types
@@ -95,8 +94,7 @@ local NOTHING = "None"
 local HIDDEN_TAGS: { AppearanceType.HiddenTag } =
 	table.freeze({ "Hair" :: AppearanceType.HiddenTag, "Mask", "Hood", "MouthCover" })
 local MAX_TEXT_LENGTH: number = CONSTANTS.MAX_TEXT_LENGTH
--- no save held more slots or a hero more powers than the passes for them unlock, one a client tampered with can
-local MAX_SLOT_COUNT = ProductDefinition.getCharacterSlotCount({ "ExtraCharacterSlots" })
+-- powers are still held to what the game lets a hero use
 local MAX_POWER_COUNT = PowerDefinition.PASS_LIMIT
 local PLACEMENT = FurnitureDefinition.PLACEMENT
 -- the pieces of a base that show something, it's stored behind their CFrame
@@ -804,24 +802,20 @@ end
 Module.toCharacters = function(slots: { [number]: unknown }): ({ Character }, { string })
 	local characters: { Character } = {}
 	local problems: { string } = {}
+	local usedIds: { [string]: boolean } = {}
 	local length = getLength(slots)
-	if length > MAX_SLOT_COUNT then
-		table.insert(problems, `slots {MAX_SLOT_COUNT + 1} to {length}: a save holds up to {MAX_SLOT_COUNT}`)
-	end
-	for index = 1, math.min(length, MAX_SLOT_COUNT) do
+	-- the old client could save extra slots. preserve every existing slot; creating slots stays server-controlled
+	for index = 1, length do
 		local characterRes = convertSlot(slots[index])
 		if characterRes.IsErr then
 			table.insert(problems, `slot {index}: {characterRes.Value}`)
 			continue
 		end
-		local isIdTaken = false
-		for _, other in characters do
-			isIdTaken = isIdTaken or other.Id == characterRes.Value.Id
-		end
-		if isIdTaken then
+		if usedIds[characterRes.Value.Id] then
 			table.insert(problems, `slot {index}: an earlier slot has its id`)
 			continue
 		end
+		usedIds[characterRes.Value.Id] = true
 		table.insert(characters, characterRes.Value)
 	end
 	return characters, problems
