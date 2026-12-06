@@ -151,17 +151,17 @@ project with a saved-version override; it does not put that place version live. 
 skipped properties before the first resource update. Plans, state snapshots, and apply reports are retained as
 workflow artifacts; an interrupted apply can have completed some updates, so inspect its reports before retrying.
 
-Before the first production release, create the following repository secrets using the
-[Creator Dashboard API key setup](https://create.roblox.com/docs/cloud/auth/api-keys):
+Before the first production release, create one user-owned Open Cloud key using the
+[Creator Dashboard API key setup](https://create.roblox.com/docs/cloud/auth/api-keys), or reuse an existing key with
+the permissions below. Save it as this GitHub Actions repository secret:
 
 | Secret | Experience targets |
 | --- | --- |
-| `PUBLISH_ROBLOX_USER_API_KEY` | SHL1 `100160368` and SHL2 `197125125` |
-| `PUBLISH_ROBLOX_GROUP_API_KEY` | SHL3 `711879870` |
+| `PUBLISH_ROBLOX_API_KEY` | SHL1 `100160368`, SHL2 `197125125`, and SHL3 `711879870` |
 
-The second secret's name identifies the group experience; it does not require a group-owned credential. User-owned
-keys can access group resources when the owning account has the necessary group permissions. For each key, select
-the relevant experiences in every API system that supports experience restrictions. Legacy systems do not advertise
+The same key handles all three experiences, including the group's SHL3; its owning account needs the necessary
+group permissions. Select all three experiences in every API system that supports experience restrictions. Use
+the same `PUBLISH_ROBLOX_API_KEY` environment variable for terminal releases. Legacy systems do not advertise
 experience targets and apply to resources the account can manage; those grants cannot all be confined to these IDs.
 
 The following operations cover the current projects and rollout 0.9.0's endpoints. API system and operation names
@@ -198,7 +198,7 @@ The pinned place endpoint is `POST /universes/v1/{universeId}/places/{placeId}/v
 `rollout doctor --project rollout/<game> --env production --offline` validates configuration without requests.
 Version 0.9.0 also lists read scopes for resource kinds this project does not use and includes creation scopes in
 its write report; use the table above for this release's permissions rather than granting that entire list.
-Preflight requires the selected experiences' keys, reads all their states, adopts missing state, and reviews every
+Preflight requires the shared key, reads all selected experiences' states, adopts missing state, and reviews every
 live plan before applying. Local checks cannot verify a production key's grants. Run
 `lune run scripts/ci/rollout.spec.lune.luau` for offline regressions using fabricated keys and local state only.
 

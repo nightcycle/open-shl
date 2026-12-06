@@ -147,8 +147,15 @@ check("missing or mismatched IDs stop before adoption", function()
 	end)
 end)
 
-check("all credentials and states are checked before the first write", function()
-	local releases = rollout.prepare(buildsOf("shl2"))
+check("one shared key serves all experiences with state checks before the first write", function()
+	local builds: { Build } = {}
+	for name in CONFIG.universes do
+		for _, build in buildsOf(name) do
+			table.insert(builds, build)
+		end
+	end
+	local releases = rollout.prepare(builds)
+	assert(#releases == 3)
 	local calls = 0
 	fails(function()
 		rollout.release(releases, function(): string
@@ -183,8 +190,11 @@ check("all credentials and states are checked before the first write", function(
 			})
 		end
 		return report
-	end, { PUBLISH_ROBLOX_USER_API_KEY = "fabricated-key" })
-	assert(table.concat(events, ",") == "state show,state push,plan,apply")
+	end, { PUBLISH_ROBLOX_API_KEY = "fabricated-key" })
+	assert(
+		table.concat(events, ",")
+			== "state show,state show,state show,state push,state push,state push,plan,plan,plan,apply,apply,apply"
+	)
 end)
 
 check("unmanaged state stops full and place-only releases before any plan or write", function()
@@ -200,7 +210,7 @@ check("unmanaged state stops full and place-only releases before any plan or wri
 					calls += 1
 					assert(params[1] == "state" and params[2] == "show", "unmanaged state reached a plan or write")
 					return serde.encode("json", state)
-				end, { PUBLISH_ROBLOX_USER_API_KEY = "fabricated-key" })
+				end, { PUBLISH_ROBLOX_API_KEY = "fabricated-key" })
 			end)
 			assert(not ok and string.find(tostring(problem), address, 1, true))
 			assert(calls == 1)
@@ -246,7 +256,7 @@ check("a place-only release preserves a configured resource already created remo
 				return '{"plan":{"resources":[],"orders":[]},"apply":null}'
 			end
 			return '{"resources":[],"orders":[]}'
-		end, { PUBLISH_ROBLOX_USER_API_KEY = "fabricated-key" })
+		end, { PUBLISH_ROBLOX_API_KEY = "fabricated-key" })
 	end)
 end)
 
@@ -267,10 +277,7 @@ check("unmanaged state in a later experience prevents every adoption and plan", 
 			local state = serde.decode("json", fs.readFile(releases[2].Bootstrap))
 			state.resources["translations.fr"] = { id = "fr" }
 			return serde.encode("json", state)
-		end, {
-			PUBLISH_ROBLOX_USER_API_KEY = "fabricated-user-key",
-			PUBLISH_ROBLOX_GROUP_API_KEY = "fabricated-group-key",
-		})
+		end, { PUBLISH_ROBLOX_API_KEY = "fabricated-key" })
 	end)
 	assert(not ok and string.find(tostring(problem), "translations.fr", 1, true))
 	assert(calls == 2)
@@ -301,10 +308,7 @@ check("a later experience failure prevents every apply", function()
 				end
 			end
 			return serde.encode("json", { resources = {}, orders = {} })
-		end, {
-			PUBLISH_ROBLOX_USER_API_KEY = "fabricated-user-key",
-			PUBLISH_ROBLOX_GROUP_API_KEY = "fabricated-group-key",
-		})
+		end, { PUBLISH_ROBLOX_API_KEY = "fabricated-key" })
 	end)
 	assert(plans == 2 and applies == 0)
 end)
