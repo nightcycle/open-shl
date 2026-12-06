@@ -339,6 +339,35 @@ it, the cause, the fix, the games it affects and how you tested it. Fill in ever
 
 Merging a fix doesn't put it in the live games: maintainers publish from the `production` branch.
 
+### Repairing existing saves
+
+Use `server/Definition/Store` migrations when a saved document changes shape. SHL2 version 5 adds
+`AppliedPatches`, the completion ledger for repairs that run after loading and initial legacy conversion, before
+the player gets a session. The data store name and player keys stay the same.
+
+Add a module to `server/Definition/SavePatch/<Game>` and append it to that game's `Conversion` or `General` list.
+Conversion patches repair earlier imports using the old stores as context; general patches repair current saves
+without importing old data again. Each patch has a permanent unique `Id` and an `Apply(save, context)` function
+that edits the supplied draft and returns a `Result`. Conversion patches run first, in list order, followed by
+general patches. Never rename or reuse an applied ID; a later correction gets a new one.
+
+`context.Read(store)` reads a legacy store through the data service and caches it for that load. It never writes to
+the old store. `context.PriorImportVersion` says which conversion pass the save had before this load; zero means
+the initial conversion just ran. A repair must match characters by ID, preserve unrelated fields and subsequent
+edits, and leave characters without trustworthy old context alone. Errors and thrown exceptions discard the whole
+batch and leave it pending for the next join. Completed IDs and repaired fields are saved in the same document,
+so later joins skip them and do not read their old stores again.
+
+The first SHL2 repair restores missing eyes/mouth when the old identity omitted them and the current identity has
+the neutral default. Non-default choices stay. Historical saves have no face-edit history, so an intentionally
+chosen neutral face is indistinguishable from an unwanted one; this repair restores the old absence in that case.
+Edits made after the repair, including choosing neutral again, are protected by its completion marker. New imports
+already preserve absence and mark this repair complete without another legacy read.
+
+SHL1 and SHL3 currently have empty patch lists and keep their existing save formats. Before adding their first
+patch, add the ledger to that game's schema, default and version migration. Specs for the runner and repairs live
+under `server/Util/SavePatch`; use fabricated saves and an unpublished Studio place for validation.
+
 ## License
 
 [Apache License 2.0](LICENSE).

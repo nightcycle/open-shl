@@ -7,6 +7,7 @@ local IndexUtil = require("@game/ReplicatedStorage/Packages/IndexUtil")
 local TableUtil = require("@game/ReplicatedStorage/Packages/TableUtil")
 -- Modules
 local AttributeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Attribute")
+local CharacterConstructor = require("@game/ReplicatedStorage/Shared/Constructor/Character")
 local DataService = require("@game/ServerScriptService/Server/Service/Data")
 local FakeDataStoreUtil = require("@game/ServerScriptService/Server/Util/FakeDataStore")
 local FurnitureDefinition = require("@game/ReplicatedStorage/Shared/Definition/Furniture")
@@ -289,6 +290,73 @@ local function walk(destroyCallbacks: { () -> () })
 end
 -- Class
 return {
+	-- the old saved document is repaired before a session is visible, and the completion marker survives a rejoin
+	Repair = SpecUtil.newScenario(function()
+		local destroyCallbacks: { () -> () } = {}
+		local success, problem = pcall(function()
+			local player = awaitPlayer()
+			local userId = player.UserId
+			local fake = FakeDataStoreUtil.new()
+			local save = TableUtil.deepCopy(STORE.Default())
+			local character = TableUtil.deepCopy(CharacterConstructor.new())
+			character.Id = "session-repair-fixture"
+			local eye = { DefinitionId = "cosmetics_eyes_neutral", TextureGroups = {} }
+			table.insert(character.Identities.Main.Appearance.Items, eye)
+			save.Characters = { character }
+			save.ActiveCharacterId = character.Id
+			save.LegacyImportVersion = 1
+			save.Balances = { Credits = 945, Gems = 23 }
+			local encoded = StoreDefinition.encode(STORE, save)
+			assert(encoded.IsOk, `the repair fixture wasn't encoded`)
+			local old = TableUtil.deepCopy(encoded.Value :: { [string]: any })
+			old.Version = 4
+			old.AppliedPatches = nil
+			fake:Plant(STORE.Name, STORE.GetKey(userId), { Data = old })
+			local identity: { any } = {
+				{ {} :: any, "Neutral", character.Id, "None", "None" },
+				{ "", "" },
+				"Pastel brown",
+			}
+			fake:Plant(
+				LegacyStoreDefinition.Characters.Name,
+				LegacyStoreDefinition.Characters.GetKey(userId),
+				HttpService:JSONEncode({ { character.Id :: any, identity, identity } })
+			)
+			start(destroyCallbacks, fake)
+			local repaired = awaitSession(player).Save
+			assert(#repaired.Characters[1].Identities.Main.Appearance.Items == 0, `the session exposed an unwanted eye`)
+			assert(SpecUtil.getIfEqual(repaired.Balances, save.Balances), `repair reimported the old balances`)
+			assert(
+				repaired.ActiveCharacterId == save.ActiveCharacterId and repaired.LegacyImportVersion == 1,
+				`repair changed the active slot or import pass`
+			)
+			assert(
+				repaired.AppliedPatches and repaired.AppliedPatches["conversion/shl2-optional-faces-v1"],
+				`repair wasn't recorded`
+			)
+			-- choosing neutral after this repair is an intentional edit and must survive every subsequent join
+			local edited = update(player, function(draft: PlayerSave): PlayerSave
+				table.insert(draft.Characters[1].Identities.Main.Appearance.Items, eye)
+				return draft
+			end)
+			stop(destroyCallbacks)
+			local callsBefore = #fake:GetCalls()
+			start(destroyCallbacks, fake)
+			assert(
+				SpecUtil.getIfEqual(awaitSession(player).Save, edited),
+				`the rejoin lost the later neutral face edit`
+			)
+			for index = callsBefore + 1, #fake:GetCalls() do
+				assert(
+					fake:GetCalls()[index].StoreName == STORE.Name,
+					`a completed repair read the legacy stores again`
+				)
+			end
+		end)
+		stop(destroyCallbacks)
+		assert(success, tostring(problem))
+	end),
+
 	Walk = SpecUtil.newScenario(function()
 		local destroyCallbacks: { () -> () } = {}
 		local success, msg = pcall(walk :: any, destroyCallbacks)
