@@ -27,6 +27,7 @@ export type Release = {
 type Run = (params: { string }, env: deploy.Env?) -> string
 -- Constants
 local ENVIRONMENT = "production"
+local PROJECT_SECTIONS = { "state", "auth", "environments", "experience", "places", "passes", "products", "badges" }
 -- References
 -- Global Variables
 -- Private Functions
@@ -139,6 +140,9 @@ Module.prepare = function(builds: { Build }, placeFilter: string?): { Release }
 		assert(project.state == "datastore", `{source} must keep CI state in the experience`)
 		assert(project.auth == "key-only", `{source} must use auth: key-only`)
 		assert(project.languages == nil and project.translations == nil, `{source} must leave localization unmanaged`)
+		for section in project do
+			assert(table.find(PROJECT_SECTIONS, section), `{source} contains unsupported release section {section}`)
+		end
 		assert(project.environments.production.universe == universe.universe_id, `{source} names another universe`)
 		assert(bindings.experience == tostring(universe.universe_id), `{source} adopts another universe`)
 		local managed: { [string]: boolean } = { experience = true }
@@ -164,7 +168,7 @@ Module.prepare = function(builds: { Build }, placeFilter: string?): { Release }
 		end
 		local versionType: string? = nil
 		for section, values in project do
-			if section == "state" or section == "auth" or section == "environments" or section == "observe" then
+			if section == "state" or section == "auth" or section == "environments" then
 				continue
 			end
 			if section == "experience" then

@@ -77,7 +77,6 @@ jobs:
             build/rollout/**/*.log
           if-no-files-found: ignore
 
-
   release:
     needs: publish
     if: github.event_name == 'push' && github.ref == 'refs/heads/production'

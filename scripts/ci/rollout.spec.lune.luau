@@ -81,9 +81,9 @@ check("all configured places adopt their existing IDs and build paths", function
 	end
 end)
 
-check("project preparation refuses cookie auth, localization, and unmanaged adoption", function()
+check("project preparation refuses cookie auth, unsupported sections, and unmanaged adoption", function()
 	local path = "rollout/shl2/rollout.yml"
-	for _, change in { "auth", "languages", "translations" } do
+	for _, change in { "auth", "languages", "translations", "assets", "observe" } do
 		local project = readProject("rollout/shl2")
 		project[change] = if change == "auth" then "allow-cookie" else { fr = {} }
 		withFile(path, serde.encode("json", project, true), function()
