@@ -358,11 +358,17 @@ edits, and leave characters without trustworthy old context alone. Errors and th
 batch and leave it pending for the next join. Completed IDs and repaired fields are saved in the same document,
 so later joins skip them and do not read their old stores again.
 
-The first SHL2 repair restores missing eyes/mouth when the old identity omitted them and the current identity has
+The first SHL2 repair restores the absence of eyes/mouth when the old identity omitted them and the current identity has
 the neutral default. Non-default choices stay. Historical saves have no face-edit history, so an intentionally
 chosen neutral face is indistinguishable from an unwanted one; this repair restores the old absence in that case.
 Edits made after the repair, including choosing neutral again, are protected by its completion marker. New imports
 already preserve absence and mark this repair complete without another legacy read.
+
+The next SHL2 conversion repair recovers valid original character slots beyond the former raw index limit of 20.
+It appends only missing IDs, leaves current characters and the active selection intact, and never restores deleted
+ordinary slots. Recovered names/backstories pass through the same filter as initial imports. New imports preserve
+every valid existing slot; the live editor still requires an existing slot ID and only grants new slots up to the
+player's entitlement limit.
 
 SHL1 and SHL3 currently have empty patch lists and keep their existing save formats. Before adding their first
 patch, add the ledger to that game's schema, default and version migration. Specs for the runner and repairs live

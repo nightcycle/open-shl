@@ -1,13 +1,12 @@
 --!strict
--- Services
-local HttpService = game:GetService("HttpService")
-local Players = game:GetService("Players")
 -- Packages
 local IndexUtil = require("@game/ReplicatedStorage/Packages/IndexUtil")
 local TableUtil = require("@game/ReplicatedStorage/Packages/TableUtil")
 -- Modules
 local AttributeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Attribute")
+local AvatarService = require("@game/ServerScriptService/Server/Service/Avatar")
 local CharacterConstructor = require("@game/ReplicatedStorage/Shared/Constructor/Character")
+local CharacterService = require("@game/ServerScriptService/Server/Service/Character")
 local DataService = require("@game/ServerScriptService/Server/Service/Data")
 local FakeDataStoreUtil = require("@game/ServerScriptService/Server/Util/FakeDataStore")
 local FurnitureDefinition = require("@game/ReplicatedStorage/Shared/Definition/Furniture")
@@ -15,6 +14,9 @@ local ItemAppearanceDefinition = require("@game/ReplicatedStorage/Shared/Definit
 local LegacyImportService = require("@game/ServerScriptService/Server/Service/LegacyImport")
 local LegacyStoreDefinition = require("@game/ServerScriptService/Server/Definition/LegacyStore")
 local NetworkService = require("@game/ServerScriptService/Server/Service/Network")
+local ProductDefinition = require("@game/ReplicatedStorage/Shared/Definition/Product")
+local RemoteDefinition = require("@game/ReplicatedStorage/Shared/Definition/Remote")
+local Request = require("@game/ServerScriptService/Server/Service/Harness/Request")
 local SessionSection = require("@game/ServerScriptService/Server/Service/Session/SHL2")
 local SessionService = require("@game/ServerScriptService/Server/Service/Session")
 local SpecUtil = require("@game/ServerScriptService/Server/Util/Spec")
@@ -45,9 +47,11 @@ local CREDITS = 1234
 local DAILY_REWARD_AT = 1700000000
 -- the 12 numbers of a CFrame the way a piece of a base was stored
 local PIECE_COMPONENTS = table.freeze({ 0, 5, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1 })
--- Variables
 -- References
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
 local StarterSuits = IndexUtil.waitForPath("game/ServerScriptService/Data/legacy/starter-suits") :: Folder
+-- Global Variables
 -- Private Functions
 local function startNetwork(): () -> ()
 	assert(not NetworkService.IsInitialized, `the network service is already initialized`)
@@ -72,6 +76,13 @@ end
 local function startSession(): () -> ()
 	assert(not SessionService.IsInitialized, `the session service is already initialized`)
 	return SessionService.init()
+end
+
+local function startCharacters(destroyCallbacks: { () -> () })
+	assert(not AvatarService.IsInitialized, `the avatar service is already initialized`)
+	table.insert(destroyCallbacks, AvatarService.init())
+	assert(not CharacterService.IsInitialized, `the character service is already initialized`)
+	table.insert(destroyCallbacks, CharacterService.init())
 end
 
 -- in the order the server starts them. a callback is added as its service is up, so whatever made it up by the time
@@ -290,6 +301,107 @@ local function walk(destroyCallbacks: { () -> () })
 end
 -- Class
 return {
+	ExtraSuits = SpecUtil.newScenario(function()
+		local destroyCallbacks: { () -> () } = {}
+		local success, problem = pcall(function()
+			local player = awaitPlayer()
+			local fake = FakeDataStoreUtil.new()
+			local save = TableUtil.deepCopy(STORE.Default())
+			save.LegacyImportVersion = 1
+			save.Balances = { Credits = 907, Gems = 32 }
+			save.AppliedPatches = { ["conversion/shl2-optional-faces-v1"] = true }
+			save.Characters = {}
+			local slots: { unknown } = {}
+			for index = 1, 23 do
+				local id = `session-extra-{index}`
+				local identity: { any } = { { {} :: any, "Neutral", id, "None", "None" }, { "", "" }, "Pastel brown" }
+				slots[index] = { id :: any, identity, identity }
+				if index <= 20 then
+					local character = TableUtil.deepCopy(CharacterConstructor.new())
+					character.Id = id
+					character.Identities.Main.Profile.Name = "a current edit"
+					table.insert(save.Characters, character)
+				end
+			end
+			save.ActiveCharacterId = save.Characters[2].Id
+			local encoded = StoreDefinition.encode(STORE, save)
+			assert(encoded.IsOk, `the extra-suit fixture wasn't encoded`)
+			fake:Plant(STORE.Name, STORE.GetKey(player.UserId), { Data = encoded.Value })
+			fake:Plant(
+				LegacyStoreDefinition.Characters.Name,
+				LegacyStoreDefinition.Characters.GetKey(player.UserId),
+				HttpService:JSONEncode(slots)
+			)
+			start(destroyCallbacks, fake)
+			local recovered = awaitSession(player).Save
+			assert(
+				#recovered.Characters == 23 and recovered.ActiveCharacterId == save.ActiveCharacterId,
+				`repair lost extra suits or changed the current selection`
+			)
+			assert(SpecUtil.getIfEqual(recovered.Balances, save.Balances), `repair reimported balances`)
+			for index = 1, 20 do
+				assert(
+					SpecUtil.getIfEqual(recovered.Characters[index], save.Characters[index]),
+					`repair changed existing slot {index}`
+				)
+			end
+			startCharacters(destroyCallbacks)
+			assert(#awaitSession(player).Save.Characters == 23, `the character service truncated extra suits`)
+			local edited = TableUtil.deepCopy(recovered.Characters[23])
+			table.insert(
+				edited.Identities.Main.Appearance.Items,
+				{ DefinitionId = "cosmetics_eyes_neutral", TextureGroups = {} }
+			)
+			local saved = Request.invoke(player, RemoteDefinition.SaveCharacter, edited)
+			assert(saved.IsOk, `an existing extra suit couldn't be saved: {tostring(saved.Value)}`)
+			assert(
+				Request.invoke(player, RemoteDefinition.SelectCharacter, edited.Id).IsOk,
+				`an existing extra suit couldn't be selected`
+			)
+			assert(awaitSession(player).Save.ActiveCharacterId == edited.Id, `the extra suit wasn't active`)
+			local forged = TableUtil.deepCopy(edited)
+			forged.Id = "a-new-excess-slot"
+			local refused = Request.invoke(player, RemoteDefinition.SaveCharacter, forged)
+			assert(refused.IsErr and refused.Value == "no slot holds the character", `a client created an excess slot`)
+			local expected = awaitSession(player).Save
+			assert(#expected.Characters == 23, `saving an existing slot created another one`)
+			stop(destroyCallbacks)
+			local callsBefore = #fake:GetCalls()
+			start(destroyCallbacks, fake)
+			assert(
+				SpecUtil.getIfEqual(awaitSession(player).Save, expected),
+				`rejoining lost the recovered suit, its edit or selection`
+			)
+			for index = callsBefore + 1, #fake:GetCalls() do
+				assert(fake:GetCalls()[index].StoreName == STORE.Name, `completed recovery read old stores again`)
+			end
+			-- normal slot grants still stop at their entitlement limit
+			update(player, function(draft: PlayerSave): PlayerSave
+				draft.Characters = { draft.Characters[1] }
+				draft.ActiveCharacterId = draft.Characters[1].Id
+				return draft
+			end)
+			startCharacters(destroyCallbacks)
+			assert(
+				#awaitSession(player).Save.Characters == ProductDefinition.getCharacterSlotCount({}),
+				`ordinary slots exceeded their entitlement`
+			)
+			assert(SessionService.IsInitialized, `the session service isn't initialized`)
+			assert(
+				SessionService:SetPassEntitlements(player, { "ExtraCharacterSlots" }).IsOk,
+				`the slot entitlement wasn't granted`
+			)
+			task.wait()
+			assert(
+				#awaitSession(player).Save.Characters
+					== ProductDefinition.getCharacterSlotCount({ "ExtraCharacterSlots" }),
+				`the slot pass granted excess slots`
+			)
+		end)
+		stop(destroyCallbacks)
+		assert(success, tostring(problem))
+	end),
+
 	-- the old saved document is repaired before a session is visible, and the completion marker survives a rejoin
 	Repair = SpecUtil.newScenario(function()
 		local destroyCallbacks: { () -> () } = {}

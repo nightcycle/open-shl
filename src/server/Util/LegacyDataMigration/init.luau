@@ -1,5 +1,4 @@
 --!strict
--- Services
 -- Packages
 local TableUtil = require("@game/ReplicatedStorage/Packages/TableUtil")
 local Type = require("@game/ReplicatedStorage/Packages/Type")
@@ -100,7 +99,8 @@ local PLACEMENT = FurnitureDefinition.PLACEMENT
 -- the pieces of a base that show something, it's stored behind their CFrame
 local SUIT_DISPLAY_NAME = "Suit Display"
 local PEDESTAL_NAMES = table.freeze({ "Round Artifact Pedestal", "Square Artifact Pedestal" })
--- Variables
+-- References
+-- Global Variables
 local ItemIds: { [string]: string } = {}
 local MaterialNames: { [string]: Enum.Material } = {}
 -- every text of a save went through the coder of the old game, one that was a word of it ("Ice", "Tornado") is
@@ -110,7 +110,6 @@ local CodedTexts: { [string]: string } = {}
 local ArtifactIds: { [string]: string } = {}
 local FurnitureIds: { [string]: string } = {}
 local ThemeIds: { [string]: string } = {}
--- References
 -- Private Functions
 local function normalizeItemName(value: string): string
 	return (value:lower():gsub("%W", ""))
@@ -799,26 +798,36 @@ end
 -- everything below takes what a store of the old game held + answers with what made it over, next to a line for
 -- each thing that didn't. a save is never turned down as a whole over a part of it
 
-Module.toCharacters = function(slots: { [number]: unknown }): ({ Character }, { string })
+Module.toCharacters = function(slots: { [number]: unknown }): ({ Character }, { string }, { [string]: number })
 	local characters: { Character } = {}
 	local problems: { string } = {}
-	local usedIds: { [string]: boolean } = {}
-	local length = getLength(slots)
+	local sourceIndices: { [string]: number } = {}
+	local indices: { number } = {}
+	for index in slots do
+		table.insert(indices, index)
+	end
+	table.sort(indices)
 	-- the old client could save extra slots. preserve every existing slot; creating slots stays server-controlled
-	for index = 1, length do
+	-- walk actual entries so a sparse malformed list cannot require work or diagnostics for every missing index
+	local previousIndex = 0
+	for _, index in indices do
+		if index > previousIndex + 1 then
+			table.insert(problems, `slots {previousIndex + 1} to {index - 1}: empty`)
+		end
+		previousIndex = index
 		local characterRes = convertSlot(slots[index])
 		if characterRes.IsErr then
 			table.insert(problems, `slot {index}: {characterRes.Value}`)
 			continue
 		end
-		if usedIds[characterRes.Value.Id] then
+		if sourceIndices[characterRes.Value.Id] then
 			table.insert(problems, `slot {index}: an earlier slot has its id`)
 			continue
 		end
-		usedIds[characterRes.Value.Id] = true
+		sourceIndices[characterRes.Value.Id] = index
 		table.insert(characters, characterRes.Value)
 	end
-	return characters, problems
+	return characters, problems, sourceIndices
 end
 
 -- the old game kept one worn artifact per player + put it on whichever hero they played. here an artifact is an item
