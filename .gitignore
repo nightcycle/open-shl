@@ -15,3 +15,5 @@ DevPackages
 Generated
 staging
 .asphalt-debug
+.rollout
+/build/rollout/

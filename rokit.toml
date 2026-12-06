@@ -6,6 +6,7 @@ rojo = "rojo-rbx/rojo@7.7.0" # syncs with roblox + builds the rbxl
 stylua = "JohnnyMorganz/StyLua@2.4.1" # removes noise from code formatting
 pseudo-enum = "nightcycle/pseudo-enum@1.0.9" # a helpful enum tool
 rbxcloud = "sleitnick/rbxcloud@0.17.0" # wrapper for many roblox cloud APIs
+rollout = "nightcycle/rollout@0.9.0" # manages existing experience resources and publishes place builds
 asphalt = "jackTabsCode/asphalt@2.0.2" # useful tool for cloud asset management
 lune = "lune-org/lune@0.10.5" # luau runtime environment with useful libs for roblox dev workflows
 luau-lsp = "JohnnyMorganz/luau-lsp@1.69.0" # slower but more thorough code quality checker

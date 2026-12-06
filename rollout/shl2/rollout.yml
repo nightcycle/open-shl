@@ -1,0 +1,151 @@
+# Key-supported settings read on 2026-12-06. Localization and omitted properties remain unmanaged.
+# Place builds and destination IDs remain in deploy.yml; bindings adopt existing resources.
+state: datastore
+auth: key-only
+environments:
+  production:
+    universe: 197125125
+experience:
+  active: true
+  teamCreate: false
+places:
+  root:
+    file: ../../build/shl2/root.rbxl
+  place-718655638: {}
+  roleplay:
+    file: ../../build/shl2/roleplay.rbxl
+  private-server:
+    file: ../../build/shl2/private-server.rbxl
+  place-1543196094: {}
+  place-1730585434: {}
+  place-1748574076: {}
+  place-1882638316: {}
+  modern-roleplay:
+    file: ../../build/shl2/modern-roleplay.rbxl
+  modern-root:
+    file: ../../build/shl2/modern-root.rbxl
+  modern-private-server:
+    file: ../../build/shl2/modern-private-server.rbxl
+passes:
+  combineHairs:
+    name: Combine Hairs!
+    description: Use multiple hairs at once on your character!
+    forSale: true
+    price: 300
+    regionalPricing: true
+    trial: false
+  extraPowerSlot:
+    name: Extra Power Slot!
+    description: You now may choose up to 5 powers at the same time!
+    forSale: true
+    price: 263
+    regionalPricing: true
+    trial: false
+  extraSaveSlots:
+    name: Extra Save Slots!
+    description: Instead of just 10 saves for your suit, you now get 20!
+    forSale: true
+    price: 525
+    regionalPricing: true
+    trial: false
+  friendModeRpOnly:
+    name: Friend Mode [RP Only]
+    description: This game mode automatically hides everyone else in the server - leaving only you and your friends!
+    forSale: false
+    regionalPricing: false
+    trial: false
+products:
+  legendaryArtifact:
+    name: Legendary Artifact
+    forSale: true
+    price: 975
+    regionalPricing: false
+  rareArtifact:
+    name: Rare Artifact
+    forSale: true
+    price: 525
+    regionalPricing: false
+  uncommonArtifact:
+    name: Uncommon Artifact
+    forSale: true
+    price: 120
+    regionalPricing: false
+  commonArtifact:
+    name: Common Artifact
+    forSale: true
+    price: 68
+    regionalPricing: false
+  veryCommonArtifact:
+    name: Very Common Artifact
+    forSale: true
+    price: 15
+    regionalPricing: false
+  fiveHundredThousandCredits:
+    name: Five Hundred Thousand Credits
+    forSale: true
+    price: 4500
+    regionalPricing: false
+  oneHundredThousandCredits:
+    name: One Hundred Thousand Credits
+    forSale: true
+    price: 975
+    regionalPricing: false
+  fiftyThousandCredits:
+    name: Fifty Thousand Credits
+    forSale: true
+    price: 525
+    regionalPricing: false
+  tenThousandCredits:
+    name: Ten Thousand Credits
+    forSale: true
+    price: 120
+    regionalPricing: false
+  fiveThousandCredits:
+    name: Five Thousand Credits
+    forSale: true
+    price: 68
+    regionalPricing: false
+  oneThousandCredits:
+    name: One Thousand Credits
+    forSale: true
+    price: 15
+    regionalPricing: false
+  twentyFiveThousandGems:
+    name: Twenty Five Thousand Gems
+    forSale: true
+    price: 4500
+    regionalPricing: false
+  fiveThousandGems:
+    name: Five Thousand Gems
+    forSale: true
+    price: 975
+    regionalPricing: false
+  twoThousandFiveHundredGems:
+    name: Two Thousand Five Hundred Gems
+    forSale: true
+    price: 525
+    regionalPricing: false
+  fiveHundredGems:
+    name: Five Hundred Gems
+    forSale: true
+    price: 120
+    regionalPricing: false
+  twoHundredFiftyGems:
+    name: Two Hundred Fifty Gems
+    forSale: true
+    price: 68
+    regionalPricing: false
+  fiftyGems:
+    name: Fifty Gems
+    forSale: true
+    price: 15
+    regionalPricing: false
+badges:
+  meetTheCreator:
+    name: Meet the Creator!
+    description: You met CJ_Oyer in game!
+    enabled: true
+  ownTheToy:
+    name: Own the Toy!
+    description: To people who own the virtual item unlocked by purchasing the real life Super Hero Life toys from Walmart.
+    enabled: true

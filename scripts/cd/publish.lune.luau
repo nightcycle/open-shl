@@ -2,34 +2,25 @@
 -- every place of every universe in the deploy config is this code, built with the switches of that place + published
 -- to it. what goes where is all in the config, this only walks it. all of it is built before any of it is published,
 -- so a place that doesn't build leaves every other one as it was. one without an id yet is built + left at that
--- Services
+-- Packages
 local fs = require("@lune/fs")
 local process = require("@lune/process")
--- Packages
 -- Modules
 local deploy = require("../modules/deploy")
+local rollout = require("../modules/rollout")
 -- Types
 type Env = deploy.Env
-type PlaceConfig = deploy.PlaceConfig
-type UniverseConfig = deploy.UniverseConfig
-type Build = {
-	universeName: string,
-	placeName: string,
-	universe: UniverseConfig,
-	place: PlaceConfig,
-	rbxlPath: string,
-}
+type Build = rollout.Build
 -- Constants
 local BUILD_PATH = "build"
-local DEFAULT_VERSION_TYPE = "published"
 -- nobody opens a story in a place that's live, so what's built here goes without them. a place that wants them all the
 -- same says so in the env of its config
 local DEFAULT_STORIES_ENABLED = "false"
 -- the harness answers whoever is in the place it runs in, which can only ever be an agent in studio. no place of the
 -- config gets a say in this one
 local HARNESS_ENABLED = "false"
--- Variables
 -- References
+-- Global Variables
 -- Private Functions
 -- a workflow hands an input that was left empty over as an empty string, which counts as unset
 local function getEnv(name: string): string?
@@ -109,6 +100,7 @@ do
 	run("lune", { "run", "scripts/build/build-config.lune.luau" })
 	assert(#builds > 0, `nothing in the deploy config matches what was asked for`)
 
+	local releases = rollout.prepare(builds, placeFilter)
 	-- nothing goes out before all of it is built + every key is there, so a run that fails this far has changed no place
 	print("")
 	local uploads: { Build } = {}
@@ -126,22 +118,8 @@ do
 		end
 	end
 
-	for _, build in uploads do
-		print(`publishing {build.universeName}/{build.placeName} to place {build.place.place_id}`)
-		run("rbxcloud", {
-			"experience",
-			"publish",
-			"--filename",
-			build.rbxlPath,
-			"--place-id",
-			tostring(build.place.place_id),
-			"--universe-id",
-			tostring(build.universe.universe_id),
-			"--version-type",
-			build.place.version_type or DEFAULT_VERSION_TYPE,
-		}, {
-			RBXCLOUD_API_KEY = getEnv(build.universe.api_key_env) :: string,
-		})
+	if not isDryRun then
+		rollout.release(releases)
 	end
 
 	print(`\n{#builds} place(s) built, {#uploads} published`)

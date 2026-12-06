@@ -63,10 +63,18 @@ jobs:
           PLACE: ${{ inputs.place }}
           # nothing but the production branch publishes
           DRY_RUN: ${{ github.ref != 'refs/heads/production' || inputs.dry_run }}
-          # one line per `api_key_env` of deploy.yml
-          PUBLISH_ROBLOX_USER_API_KEY: ${{ secrets.PUBLISH_ROBLOX_USER_API_KEY }}
-          PUBLISH_ROBLOX_GROUP_API_KEY: ${{ secrets.PUBLISH_ROBLOX_GROUP_API_KEY }}
+          # shared by every universe's `api_key_env` in deploy.yml
+          PUBLISH_ROBLOX_API_KEY: ${{ secrets.PUBLISH_ROBLOX_API_KEY }}
         run: lune run scripts/cd/publish.lune.luau
+      - name: retain rollout plans and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rollout-reports
+          path: |
+            build/rollout/**/*.json
+            build/rollout/**/*.log
+          if-no-files-found: ignore
 
   release:
     needs: publish

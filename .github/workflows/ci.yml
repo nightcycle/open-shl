@@ -37,6 +37,8 @@ jobs:
       - uses: CompeyDev/setup-rokit@v0.2.1
       - name: lint
         run: sh scripts/ci/lint.sh
+      - name: release pipeline regression checks
+        run: lune run scripts/ci/rollout.spec.lune.luau
 
   type-check:
     runs-on: windows-latest
