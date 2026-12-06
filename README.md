@@ -116,6 +116,25 @@ Set any of these in the terminal before a build, for example `TESTS_ENABLED=true
 | `HARNESS_ENABLED` | follows `STORIES_ENABLED`; always off when published | A dev-only bridge AI agents use to drive a running game. |
 | `SUIT_GLITCH_ENABLED` | `true` in SHL2 only | SHL2's suit glitch: either identity can wear items made for the other. |
 
+### Preparing a production release
+
+Use the [create-release skill](.agents/skills/create-release/SKILL.md) to prepare all changes currently merged into
+`main` as a versioned release candidate. It writes `releases/vX.Y.Z.md` with the pinned main commit and release
+notes, then opens a PR into `production` for a human to review and merge. The skill never merges that PR or enables
+auto-merge. Use **Create a merge commit** for the production PR; squash/rebase loses the pinned source ancestry and
+is rejected before deployment. Unmerged feature PRs are excluded.
+
+Production PR CI validates the proposed merge, immutable release notes, source snapshot, and version. A production
+push repeats that validation before publishing any Roblox place. After the entire deployment succeeds, the `cd`
+workflow tags the deployed production commit and creates its GitHub release from the reviewed notes. Only that
+post-deployment job receives `contents: write`; it uses GitHub's built-in token and needs no new release secret.
+
+Failed deployments do not create a release. Retry the original production push workflow after resolving a failure;
+its release step safely reuses an identical tag/release and refuses to overwrite different metadata. Manual CD
+dispatches retain their existing place/build behavior and do not create GitHub releases. Local preparation uses
+`DRY_RUN=true` only. The metadata regression suite runs with
+`python -B -m unittest discover -s scripts/ci -p 'test_release.py' -v`.
+
 ## Project layout
 
 ```text
