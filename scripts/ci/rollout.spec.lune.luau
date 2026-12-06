@@ -204,12 +204,22 @@ check("the pinned CLI accepts bootstrap snapshots and preserves local state on r
 	assert(state.resources["places.start"].id == "2")
 end)
 
--- the installed CLI validates the real project schema without credentials or requests
+-- the installed CLI validates the real project schema without real credentials or requests
 check("every rollout project passes offline doctor", function()
 	for name in CONFIG.universes do
-		local result =
-			process.exec("rollout", { "doctor", "--project", `rollout/{name}`, "--env", "production", "--offline" })
-		assert(result.ok, result.stdout .. result.stderr)
+		-- doctor still checks whether required credential variables exist in offline mode; these are never sent
+		local result = process.exec("rollout", {
+			"doctor",
+			"--project",
+			`rollout/{name}`,
+			"--env",
+			"production",
+			"--offline",
+			"--json",
+		}, { env = { ROBLOSECURITY = "offline-fixture-cookie", ROLLOUT_API_KEY = "offline-fixture-key" } })
+		assert(result.ok, `offline doctor exited {result.code}: {string.sub(result.stdout .. result.stderr, -900)}`)
+		local report = serde.decode("json", result.stdout)
+		assert(report.healthy == true)
 	end
 end)
 
