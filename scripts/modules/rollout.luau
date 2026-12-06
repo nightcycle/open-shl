@@ -19,6 +19,7 @@ export type Release = {
 	ApiKeyEnv: string,
 	Project: string,
 	Bootstrap: string,
+	BootstrapProject: string,
 	Bindings: { [string]: string },
 	PlaceFilter: string?,
 }
@@ -123,6 +124,10 @@ Module.prepare = function(builds: { Build }, placeFilter: string?): { Release }
 		local selected: { [string]: Build } = {}
 		for _, build in group do
 			assert(
+				type(project.places) == "table" and type(project.places[build.placeName]) == "table",
+				`{source} must configure places.{build.placeName} before publishing it`
+			)
+			assert(
 				bindings[`places.{build.placeName}`] == tostring(build.place.place_id),
 				`{source} must bind places.{build.placeName} to {build.place.place_id}`
 			)
@@ -179,13 +184,25 @@ Module.prepare = function(builds: { Build }, placeFilter: string?): { Release }
 			resources[address] = { id = id }
 		end
 		local bootstrap = `{destination}/bootstrap.json`
-		fs.writeFile(bootstrap, serde.encode("json", { format = 2, serial = 0, resources = resources }, true))
+		local snapshot = serde.encode("json", { format = 2, serial = 0, resources = resources }, true)
+		fs.writeFile(bootstrap, snapshot)
+		local bootstrapProject = `{destination}/bootstrap`
+		fs.writeDir(`{bootstrapProject}/.rollout/state/{ENVIRONMENT}`)
+		fs.writeFile(`{bootstrapProject}/.rollout/state/{ENVIRONMENT}/state.json`, snapshot)
+		fs.writeFile(
+			`{bootstrapProject}/rollout.yml`,
+			serde.encode("json", {
+				state = "local",
+				environments = { [ENVIRONMENT] = { universe = universe.universe_id } },
+			}, true)
+		)
 		table.insert(releases, {
 			Name = name,
 			UniverseId = universe.universe_id,
 			ApiKeyEnv = universe.api_key_env,
 			Project = destination,
 			Bootstrap = bootstrap,
+			BootstrapProject = bootstrapProject,
 			Bindings = bindings,
 			PlaceFilter = placeFilter,
 		})
@@ -238,17 +255,15 @@ Module.release = function(releases: { Release }, execute: Run?, environment: dep
 	end
 	for _, release in releases do
 		if not states[release.Name] then
-			-- the checked-in IDs adopt existing resources on the first release, without a live import or new resources
+			-- ordinary local-to-datastore push refuses an occupied destination under its lock, including a race after
+			-- the read above. --from restores an arbitrary snapshot and must never be used for automatic adoption
 			command({
 				"state",
 				"push",
 				"--project",
-				release.Project,
+				release.BootstrapProject,
 				"--env",
 				ENVIRONMENT,
-				"--from",
-				release.Bootstrap,
-				"--yes",
 			}, environments[release.Name])
 			states[release.Name] = true
 		end

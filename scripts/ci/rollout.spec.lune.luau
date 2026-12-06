@@ -133,7 +133,9 @@ check("all credentials and states are checked before the first write", function(
 		if event == "state show" then
 			return "null"
 		elseif event == "state push" then
-			assert(not table.find(params, "--force"))
+			assert(not table.find(params, "--force") and not table.find(params, "--from"))
+			local projectIndex = assert(table.find(params, "--project"))
+			assert(readProject(params[projectIndex + 1]).state == "local")
 			return "adopted"
 		elseif event == "apply" then
 			assert(table.find(params, "--yes") and table.find(params, "--publish"))
@@ -208,34 +210,21 @@ check("incomplete plans stop before apply", function()
 	end
 end)
 
-check("the pinned CLI accepts bootstrap snapshots and preserves local state on retries", function()
-	local path = "build/rollout/offline-state-test"
-	fs.writeDir(path)
-	fs.writeFile(`{path}/rollout.yml`, "state: local\nenvironments:\n  fixture:\n    universe: 1\n")
-	fs.writeFile(
-		`{path}/seed.json`,
-		serde.encode("json", {
-			format = 2,
-			serial = 0,
-			resources = { experience = { id = "1" }, ["places.start"] = { id = "2" } },
+check("the pinned CLI reads every local adoption snapshot", function()
+	for name in CONFIG.universes do
+		local release = rollout.prepare(buildsOf(name))[1]
+		local read = process.exec("rollout", {
+			"state",
+			"show",
+			"--project",
+			release.BootstrapProject,
+			"--env",
+			"production",
+			"--json",
 		})
-	)
-	local result = process.exec("rollout", {
-		"state",
-		"push",
-		"--project",
-		path,
-		"--env",
-		"fixture",
-		"--from",
-		`{path}/seed.json`,
-		"--yes",
-	})
-	assert(result.ok, result.stdout .. result.stderr)
-	local read = process.exec("rollout", { "state", "show", "--project", path, "--env", "fixture", "--json" })
-	assert(read.ok, read.stderr)
-	local state = serde.decode("json", read.stdout)
-	assert(state.resources["places.start"].id == "2")
+		assert(read.ok, read.stderr)
+		assert(rollout.checkState(release, serde.decode("json", read.stdout)))
+	end
 end)
 
 -- the installed CLI validates the real project schema without real credentials or requests
