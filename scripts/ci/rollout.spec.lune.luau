@@ -160,6 +160,40 @@ check("a place-only release retains state labels removed from the full project",
 	end, { PUBLISH_ROBLOX_USER_API_KEY = "fabricated-key", ROBLOSECURITY = "fabricated-cookie" })
 end)
 
+check("a later experience failure prevents every apply", function()
+	local builds = buildsOf("shl1")
+	for _, build in buildsOf("shl3") do
+		table.insert(builds, build)
+	end
+	local releases = rollout.prepare(builds)
+	local plans = 0
+	local applies = 0
+	fails(function()
+		rollout.release(releases, function(params: { string }): string
+			if params[1] == "state" then
+				assert(params[2] == "show", "existing bindings were overwritten")
+				local projectIndex = assert(table.find(params, "--project"))
+				return fs.readFile(`{params[projectIndex + 1]}/bootstrap.json`)
+			elseif params[1] == "apply" then
+				applies += 1
+			else
+				plans += 1
+				if plans == 2 then
+					return serde.encode("json", {
+						resources = { { address = "places.root", skipped = { { name = "file", reason = "refused" } } } },
+					})
+				end
+			end
+			return serde.encode("json", { resources = {}, orders = {} })
+		end, {
+			PUBLISH_ROBLOX_USER_API_KEY = "fabricated-user-key",
+			PUBLISH_ROBLOX_GROUP_API_KEY = "fabricated-group-key",
+			ROBLOSECURITY = "fabricated-cookie",
+		})
+	end)
+	assert(plans == 2 and applies == 0)
+end)
+
 check("incomplete plans stop before apply", function()
 	for _, report in
 		{
