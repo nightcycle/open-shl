@@ -1,6 +1,5 @@
 --!strict
 --!native
--- Services
 -- Packages
 local React = require("@game/ReplicatedStorage/Packages/React")
 local RobloxComponents = require("@game/ReplicatedStorage/Packages/RobloxComponents")
@@ -17,7 +16,6 @@ local FieldComponents = {
 	Color = require("@self/Color"),
 	Toggle = require("@self/Toggle"),
 }
--- Hooks
 -- Contexts
 local CharacterEditorFieldDefinition =
 	require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Context/CharacterEditor/FieldDefinition")
@@ -32,12 +30,14 @@ local PickerPowerIdContext =
 	require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Context/CharacterEditor/PickerPowerId")
 local SetPickerPowerIdContext =
 	require("@game/StarterPlayer/StarterPlayerScripts/Client/React/Context/CharacterEditor/SetPickerPowerId")
+-- Hooks
 -- Types
 type FieldDefinition = CharacterEditorFieldDefinition.FieldDefinition
 export type Properties = RobloxComponents.FrameProperties & {}
 -- Constants
--- Variables
+local CONTENT_PADDING = 7
 -- References
+-- Global Variables
 -- Private Functions
 local e = React.createElement
 -- Class
@@ -47,6 +47,7 @@ return function(props: Properties)
 	local isHeroFocus = React.useContext(IsHeroFocusContext)
 	local refusal = React.useContext(CharacterEditorRefusalContext)
 	local scrollingFrameRef: { current: ScrollingFrame? } = React.useRef(nil :: ScrollingFrame?)
+	local contentHeight, setContentHeight = React.useState(0)
 	local pickerPowerId: string?, setPickerPowerId: (string?) -> () = React.useState(nil :: string?)
 	local currentFields = React.useMemo(function(): { FieldDefinition }
 		return if state then CharacterEditorUtil.listFields(state) else {}
@@ -105,11 +106,11 @@ return function(props: Properties)
 			ScrollingFrame = e(
 				"ScrollingFrame",
 				{
-					AutomaticCanvasSize = Enum.AutomaticSize.Y,
 					BackgroundColor3 = Color3.new(),
 					BackgroundTransparency = 0.5,
 					BorderColor3 = Color3.new(1, 1, 1),
-					CanvasSize = UDim2.new(),
+					-- the palettes size their height from width, which automatic canvas sizing undercounts
+					CanvasSize = UDim2.fromOffset(0, contentHeight + CONTENT_PADDING * 2),
 					Position = UDim2.new(0, 8, 0.1, 8),
 					ref = scrollingFrameRef,
 					ScrollBarThickness = 15,
@@ -120,14 +121,17 @@ return function(props: Properties)
 				{
 					UIPadding = e("UIPadding", {
 						PaddingRight = UDim.new(0, 15 + 7),
-						PaddingLeft = UDim.new(0, 7),
-						PaddingTop = UDim.new(0, 7),
-						PaddingBottom = UDim.new(0, 7),
+						PaddingLeft = UDim.new(0, CONTENT_PADDING),
+						PaddingTop = UDim.new(0, CONTENT_PADDING),
+						PaddingBottom = UDim.new(0, CONTENT_PADDING),
 					}),
 					UIListLayout = e("UIListLayout", {
 						FillDirection = Enum.FillDirection.Vertical,
 						Padding = UDim.new(0, 14),
 						SortOrder = Enum.SortOrder.LayoutOrder,
+						[React.Change.AbsoluteContentSize] = function(layout: UIListLayout)
+							setContentHeight(layout.AbsoluteContentSize.Y)
+						end,
 					}),
 					PickerPowerId = e(PickerPowerIdContext.Provider, {
 						value = pickerPowerId,

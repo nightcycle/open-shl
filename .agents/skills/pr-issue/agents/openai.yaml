@@ -1,0 +1,4 @@
+interface:
+  display_name: "pr-issue"
+  short_description: "Fix issues, debug checks, merge and clean branches"
+  default_prompt: "Use $pr-issue to fix the open-shl issues I specify in parallel worktrees, debug failing checks, merge each PR into main when checks pass, delete its merged branch, and ask when the intended behavior is unclear."

@@ -1,5 +1,8 @@
 name: cd
 
+permissions:
+  contents: read
+
 # builds + publishes the places of deploy.yml. every push to the production branch goes live in all of them. it can
 # be started by hand as well, for one place or to see that everything builds: from any other branch that's all it does
 on:
@@ -35,6 +38,18 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: validate production release before deployment
+        if: github.event_name == 'push' && github.ref == 'refs/heads/production'
+        env:
+          RELEASE_BASE: ${{ github.event.before }}
+          RELEASE_HEAD: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/cd/release.py check --base "$RELEASE_BASE" --head "$RELEASE_HEAD" --remote
       - uses: CompeyDev/setup-rokit@v0.2.1
       - name: install packages
         run: wally install
@@ -48,7 +63,35 @@ jobs:
           PLACE: ${{ inputs.place }}
           # nothing but the production branch publishes
           DRY_RUN: ${{ github.ref != 'refs/heads/production' || inputs.dry_run }}
-          # one line per `api_key_env` of deploy.yml
-          PUBLISH_ROBLOX_USER_API_KEY: ${{ secrets.PUBLISH_ROBLOX_USER_API_KEY }}
-          PUBLISH_ROBLOX_GROUP_API_KEY: ${{ secrets.PUBLISH_ROBLOX_GROUP_API_KEY }}
+          # shared by every universe's `api_key_env` in deploy.yml
+          PUBLISH_ROBLOX_API_KEY: ${{ secrets.PUBLISH_ROBLOX_API_KEY }}
         run: lune run scripts/cd/publish.lune.luau
+      - name: retain rollout plans and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rollout-reports
+          path: |
+            build/rollout/**/*.json
+            build/rollout/**/*.log
+          if-no-files-found: ignore
+
+  release:
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/production'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: create release after successful deployment
+        env:
+          RELEASE_BASE: ${{ github.event.before }}
+          RELEASE_HEAD: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/cd/release.py publish --base "$RELEASE_BASE" --head "$RELEASE_HEAD"

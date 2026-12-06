@@ -116,6 +116,111 @@ Set any of these in the terminal before a build, for example `TESTS_ENABLED=true
 | `HARNESS_ENABLED` | follows `STORIES_ENABLED`; always off when published | A dev-only bridge AI agents use to drive a running game. |
 | `SUIT_GLITCH_ENABLED` | `true` in SHL2 only | SHL2's suit glitch: either identity can wear items made for the other. |
 
+### Release configuration with rollout
+
+The production workflow builds every selected place first, then uses the pinned version of
+[rollout](https://github.com/nightcycle/rollout) to plan and apply the release. `deploy.yml` remains the source of
+build variables and destination IDs. `rollout/shl1`, `rollout/shl2`, and `rollout/shl3` manage experience activation,
+Team Create, place files, passes, developer products, and badges through Open Cloud API keys. Every source and
+generated project requires `auth: key-only`; the workflow needs no Roblox login cookie.
+
+Localization stays untouched: languages, translations, source language, and their state bindings are absent from
+the release projects. Other cookie-only properties, including avatar settings, genre, friends-only access, paid
+access, private-server availability, server fill, reserved slots, and place copying, also remain unmanaged. Change
+those through Creator Dashboard. Omitting these settings does not reset their values on Roblox.
+
+Each project's `bindings.json` adopts existing Roblox IDs. Keep a label stable when editing its settings. Renaming
+one requires a matching `rollout state mv` before deployment; changing or removing an adopted binding requires
+reconciling state first. New resources can be added to the project, but automated releases do not enable rollout's
+purchase or spending flags. Never substitute newly created pass/product IDs for the ones existing players own.
+
+State stays in rollout's own data store inside each experience, separate from player saves. On the first release,
+the workflow adopts the checked-in IDs only when no rollout state exists. Existing state must match those IDs;
+an empty, conflicting, or unsettled state stops the release rather than resetting it. A remote binding absent from
+the source project also stops every selected release before any plan or write, including `PLACE` releases. In
+particular, state that previously managed localization needs manual reconciliation first: inspect and back up the
+state, then deliberately forget only the unmanaged bindings without deleting the Roblox resources. The workflow
+never performs that migration automatically. Every writer of that state must use the same serialized `cd` workflow,
+or wait until it is idle before a manual state operation.
+
+The workflow still publishes only from `production`. A `DRY_RUN=true` run builds and generates the rollout projects
+locally without running a plan, touching remote state, or applying changes. `UNIVERSE` selects an experience.
+`PLACE` restricts changes to that place and preserves all other resource labels/settings. Without `PLACE`, the
+release also applies the selected experiences' managed settings. `version_type: saved` uses a separate generated
+project with a saved-version override; it does not put that place version live. All plans must succeed without
+skipped properties before the first resource update. Plans, state snapshots, and apply reports are retained as
+workflow artifacts; an interrupted apply can have completed some updates, so inspect its reports before retrying.
+
+Before the first production release, create one user-owned Open Cloud key using the
+[Creator Dashboard API key setup](https://create.roblox.com/docs/cloud/auth/api-keys), or reuse an existing key with
+the permissions below. Save it as this GitHub Actions repository secret:
+
+| Secret | Experience targets |
+| --- | --- |
+| `PUBLISH_ROBLOX_API_KEY` | SHL1 `100160368`, SHL2 `197125125`, and SHL3 `711879870` |
+
+The same key handles all three experiences, including the group's SHL3; its owning account needs the necessary
+group permissions. Select all three experiences in every API system that supports experience restrictions. Use
+the same `PUBLISH_ROBLOX_API_KEY` environment variable for terminal releases. Legacy systems do not advertise
+experience targets and apply to resources the account can manage; those grants cannot all be confined to these IDs.
+
+The following operations cover the current projects and rollout 0.9.0's endpoints. API system and operation names
+combine into scopes, for example `game-pass:read`. See Roblox's
+[scope catalog](https://create.roblox.com/docs/cloud/reference/scopes.md).
+
+| API system | Operations | Used for |
+| --- | --- | --- |
+| `universe-places` | `write` | Upload saved or published place versions |
+| `universe.place` | `read` | Read place-version history |
+| `legacy-universe` | `manage` | Read/update experience activation |
+| `legacy-team-collaboration` | `manage` | Read/update Team Create |
+| `game-pass` | `read`, `write` | Read/update passes |
+| `developer-product` | `read`, `write` | Read/update developer products |
+| `legacy-universe.badge` | `write`, `manage-and-spend-robux` | The documented scopes for updating badge configuration; see below |
+| `universe-datastores.objects` | `read`, `create`, `update`, `delete` | Read/write rollout state and acquire/release its lock |
+
+Restrict the data-store permissions to the store named **`rollout`** within each selected experience. Its entries
+are `state` and `lock`; no player-save store access is needed. Deleting the lock requires the `delete` operation.
+Add `universe-datastores.versions:list` on that same store only if you also need `rollout state history`. The release
+path does not list stores or entries and does not require those permissions. Roblox documents named-store access
+in its [data-store guide](https://create.roblox.com/docs/cloud/guides/data-stores).
+
+Roblox's [badge PATCH reference](https://create.roblox.com/docs/cloud/reference/features/badges.md) and the pinned
+spec list both badge scopes above, while the scope catalog describes `write` as granting updates. The narrower
+grant has not been verified against Roblox here; the table follows the endpoint's documented list. Having a scope
+does not make this workflow create paid badges: releases never pass rollout's purchase or spending flags.
+
+The pinned place endpoint is `POST /universes/v1/{universeId}/places/{placeId}/versions`, documented with
+`universe-places:write` for both version types in the
+[Places reference](https://create.roblox.com/docs/cloud/reference/features/places.md). The newer Assets API guide's
+`universe:publish` scope belongs to a different endpoint and does not replace the pinned endpoint's grant.
+
+`rollout doctor --project rollout/<game> --env production --offline` validates configuration without requests.
+Version 0.9.0 also lists read scopes for resource kinds this project does not use and includes creation scopes in
+its write report; use the table above for this release's permissions rather than granting that entire list.
+Preflight requires the shared key, reads all selected experiences' states, adopts missing state, and reviews every
+live plan before applying. Local checks cannot verify a production key's grants. Run
+`lune run scripts/ci/rollout.spec.lune.luau` for offline regressions using fabricated keys and local state only.
+
+### Preparing a production release
+
+Use the [create-release skill](.agents/skills/create-release/SKILL.md) to prepare all changes currently merged into
+`main` as a versioned release candidate. It writes `releases/vX.Y.Z.md` with the pinned main commit and release
+notes, then opens a PR into `production` for a human to review and merge. The skill never merges that PR or enables
+auto-merge. Use **Create a merge commit** for the production PR; squash/rebase loses the pinned source ancestry and
+is rejected before deployment. Unmerged feature PRs are excluded.
+
+Production PR CI validates the proposed merge, immutable release notes, source snapshot, and version. A production
+push repeats that validation before publishing any Roblox place. After the entire deployment succeeds, the `cd`
+workflow tags the deployed production commit and creates its GitHub release from the reviewed notes. Only that
+post-deployment job receives `contents: write`; it uses GitHub's built-in token and needs no new release secret.
+
+Failed deployments do not create a release. Retry the original production push workflow after resolving a failure;
+its release step safely reuses an identical tag/release and refuses to overwrite different metadata. Manual CD
+dispatches retain their existing place/build behavior and do not create GitHub releases. Local preparation uses
+`DRY_RUN=true` only. The metadata regression suite runs with
+`python -B -m unittest discover -s scripts/ci -p 'test_release.py' -v`.
+
 ## Project layout
 
 ```text
@@ -338,6 +443,41 @@ it, the cause, the fix, the games it affects and how you tested it. Fill in ever
 - It changes a number from the old games that isn't the bug.
 
 Merging a fix doesn't put it in the live games: maintainers publish from the `production` branch.
+
+### Repairing existing saves
+
+Use `server/Definition/Store` migrations when a saved document changes shape. SHL2 version 5 adds
+`AppliedPatches`, the completion ledger for repairs that run after loading and initial legacy conversion, before
+the player gets a session. The data store name and player keys stay the same.
+
+Add a module to `server/Definition/SavePatch/<Game>` and append it to that game's `Conversion` or `General` list.
+Conversion patches repair earlier imports using the old stores as context; general patches repair current saves
+without importing old data again. Each patch has a permanent unique `Id` and an `Apply(save, context)` function
+that edits the supplied draft and returns a `Result`. Conversion patches run first, in list order, followed by
+general patches. Never rename or reuse an applied ID; a later correction gets a new one.
+
+`context.Read(store)` reads a legacy store through the data service and caches it for that load. It never writes to
+the old store. `context.PriorImportVersion` says which conversion pass the save had before this load; zero means
+the initial conversion just ran. A repair must match characters by ID, preserve unrelated fields and subsequent
+edits, and leave characters without trustworthy old context alone. Errors and thrown exceptions discard the whole
+batch and leave it pending for the next join. Completed IDs and repaired fields are saved in the same document,
+so later joins skip them and do not read their old stores again.
+
+The first SHL2 repair restores the absence of eyes/mouth when the old identity omitted them and the current identity has
+the neutral default. Non-default choices stay. Historical saves have no face-edit history, so an intentionally
+chosen neutral face is indistinguishable from an unwanted one; this repair restores the old absence in that case.
+Edits made after the repair, including choosing neutral again, are protected by its completion marker. New imports
+already preserve absence and mark this repair complete without another legacy read.
+
+The next SHL2 conversion repair recovers valid original character slots beyond the former raw index limit of 20.
+It appends only missing IDs, leaves current characters and the active selection intact, and never restores deleted
+ordinary slots. Recovered names/backstories pass through the same filter as initial imports. New imports preserve
+every valid existing slot; the live editor still requires an existing slot ID and only grants new slots up to the
+player's entitlement limit.
+
+SHL1 and SHL3 currently have empty patch lists and keep their existing save formats. Before adding their first
+patch, add the ledger to that game's schema, default and version migration. Specs for the runner and repairs live
+under `server/Util/SavePatch`; use fabricated saves and an unpublished Studio place for validation.
 
 ## License
 

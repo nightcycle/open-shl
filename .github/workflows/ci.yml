@@ -5,6 +5,27 @@ on:
   pull_request:
 
 jobs:
+  release-check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: release regression checks
+        run: python -B -m unittest discover -s scripts/ci -p 'test_release.py' -v
+      - name: validate the proposed production release
+        if: github.event_name == 'pull_request' && github.base_ref == 'production'
+        env:
+          RELEASE_BASE: ${{ github.event.pull_request.base.sha }}
+          RELEASE_HEAD: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/cd/release.py check --base "$RELEASE_BASE" --head "$RELEASE_HEAD" --remote
+
   lint:
     # the tools of rokit.toml are only sure to come with a windows build
     runs-on: windows-latest
@@ -16,6 +37,8 @@ jobs:
       - uses: CompeyDev/setup-rokit@v0.2.1
       - name: lint
         run: sh scripts/ci/lint.sh
+      - name: release pipeline regression checks
+        run: lune run scripts/ci/rollout.spec.lune.luau
 
   type-check:
     runs-on: windows-latest

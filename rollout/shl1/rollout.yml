@@ -1,0 +1,130 @@
+# Key-supported settings read on 2026-12-06. Localization and omitted properties remain unmanaged.
+# Place builds and destination IDs remain in deploy.yml; bindings adopt existing resources.
+state: datastore
+auth: key-only
+environments:
+  production:
+    universe: 100160368
+experience:
+  active: true
+  teamCreate: false
+places:
+  root:
+    file: ../../build/shl1/root.rbxl
+  modern:
+    file: ../../build/shl1/modern.rbxl
+passes:
+  moreSuits:
+    name: More Suits
+    description: 'This allows you to use all rent-able suit styles for free. '
+    forSale: false
+    regionalPricing: false
+    trial: false
+  morePants:
+    name: More Pants
+    description: because you can never have enough pants
+    forSale: false
+    regionalPricing: false
+    trial: false
+  moreShirts:
+    name: More Shirts
+    description: '...'
+    forSale: false
+    regionalPricing: false
+    trial: false
+  moreFaces:
+    name: More Faces
+    description: 'This allows you to use all rent-able faces for free. '
+    forSale: false
+    regionalPricing: false
+    trial: false
+  moreMasks:
+    name: More Masks
+    description: 'This allows you to use all rent-able masks for free. '
+    forSale: false
+    regionalPricing: false
+    trial: false
+  moreHairStyles:
+    name: More Hair Styles
+    description: 'This allows you to use all rent-able hair styles for free. '
+    forSale: false
+    regionalPricing: false
+    trial: false
+  morePowers:
+    name: More Powers
+    description: 'This allows you to use all rent-able powers for free. '
+    forSale: false
+    regionalPricing: false
+    trial: false
+  superHuman20:
+    name: Super Human 2.0
+    description: I personally think this looks better
+    forSale: false
+    regionalPricing: false
+    trial: false
+  mercenary:
+    name: Mercenary
+    description: The Mercenary Body
+    forSale: false
+    regionalPricing: false
+    trial: false
+products:
+  For1000:
+    name: 16,000 for 1000
+    description: desc
+    forSale: true
+    price: 1000
+    regionalPricing: false
+  For50050Off:
+    name: 7500 for 500 (50% OFF!)
+    description: desc
+    forSale: true
+    price: 500
+    regionalPricing: false
+  For100:
+    name: 1400 for 100
+    description: desc
+    forSale: true
+    price: 100
+    regionalPricing: false
+  For5050Off:
+    name: 650 for 50 (50% OFF!)
+    description: desc
+    forSale: true
+    price: 50
+    regionalPricing: false
+  For25:
+    name: 300 for 25
+    description: desc
+    forSale: true
+    price: 25
+    regionalPricing: false
+  For540Off:
+    name: 50 for 5 (40% OFF!)
+    description: desc
+    forSale: true
+    price: 5
+    regionalPricing: false
+badges:
+  vandalism:
+    name: Vandalism!
+    description: Used spray paint on some innocent surface
+    enabled: true
+  animalRescue:
+    name: Animal Rescue!
+    description: Saved 10 cats from a tree!
+    enabled: true
+  hotDogDestroyer:
+    name: Hot Dog Destroyer!
+    description: Destroy 10 hot dog stands! Icon created originally by icon mama
+    enabled: true
+  fireFighter:
+    name: Fire Fighter!
+    description: Put out 10 fires!
+    enabled: true
+  test1:
+    name: 'Test #1'
+    enabled: true
+  test2:
+    name: 'Test #2'
+    enabled: true
