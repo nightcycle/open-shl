@@ -1,15 +1,16 @@
 ---
 name: pr-issue
-description: Complete specified GitHub issues in nightcycle/open-shl, working on independent issues in parallel with a separate worktree, prefixed branch, and pull request into main for each issue. Includes strict Roblox Luau changes and project checks; ask about unclear requirements.
+description: Fix specified GitHub issues in nightcycle/open-shl in parallel worktrees, with a separate branch and PR into main for each issue. Debug failing checks, merge passing PRs, and delete merged branches. Includes strict Roblox Luau changes; ask about unclear requirements.
 ---
 
 # Complete open-shl issues
 
-Deliver a tested implementation and a pull request into `main` for each requested issue in `nightcycle/open-shl`.
+Deliver a tested implementation merged through a pull request into `main` for each requested issue in `nightcycle/open-shl`.
 The user has chosen this workflow: one worktree and prefixed branch per issue, independent issues solved in parallel,
-then commit, push, and open a PR when each issue is complete. Carry out those steps without asking for the same
-authorization again. A request to only investigate, plan, or work locally narrows that invocation. Merging,
-deployment, asset uploads, and separate issue comments are outside this workflow.
+then commit, push, open a PR, debug failing checks, merge when checks pass, and delete the merged branch. Carry out
+those steps without asking for the same authorization again. A request to only investigate, plan, work locally,
+or leave a PR open narrows that invocation. Deployment, asset uploads, and separate issue comments remain outside
+this workflow.
 
 ## Establish the issue scope
 
@@ -94,7 +95,8 @@ and state that limitation. A single issue does not require extra agents merely t
 
 The coordinating agent owns issue selection, dependency ordering, user questions, and the batch result. Give each
 worker its issue context, acceptance criteria, worktree and branch, applicable instructions, and responsibility
-through validation, commit, push, and its PR into `main`. Do not duplicate a worker's edits or PR creation. Workers
+through validation, commit, push, and its PR into `main`. The coordinator owns final check verification, merges,
+and branch cleanup so dependencies and changes to `main` are handled in order. Do not duplicate a worker's edits or PR creation. Workers
 report uncertainties to the coordinator so questions reach the user once, and return their commit, PR URL, checks,
 and remaining blockers. Review each result against its issue before reporting the batch complete.
 
@@ -140,7 +142,7 @@ introduced by the work. Distinguish existing failures from new ones using a rele
 claim success by weakening checks or silently skipping them. If required evidence or access is unavailable, finish
 independent work and report the precise blocker. Keep blocked work local unless the user asks for a draft PR.
 
-## Commit, push, and open the PR
+## Commit, push, check, and merge the PR
 
 Once the issue is implemented and verified:
 
@@ -154,17 +156,31 @@ Once the issue is implemented and verified:
    test evidence. Include `Fixes #<number>` only for that fully addressed issue. Use a structured body argument or an
    exact UTF-8 body file with `gh pr create --body-file`; preserve newlines and avoid shell interpolation of prose.
    Check only checks that actually ran and passed. Keep PR text understandable without this conversation.
-5. Inspect the PR's CI results. Resolve failures caused by the change and push the correction to the same branch,
-   rerunning checks affected by it. Check that results apply to the current head commit. If CI is queued or blocked
-   by external access/infrastructure, report its current status accurately rather than claiming a green result.
+5. Wait for the expected CI checks on the current PR head to finish. For failures, inspect the job logs, reproduce
+   the problem where practical, fix it on the same branch, push, and rerun affected checks. Investigate existing
+   failures too; they do not count as passing. Never weaken or bypass checks to merge. Retry infrastructure failures
+   only when evidence supports a transient problem; if credentials, permissions, or an external service remain the
+   blocker, leave the PR open and report the precise requirement rather than retrying indefinitely.
+6. Merge prerequisites first. Recheck the current head, check results, target `main`, and mergeability immediately
+   before merging. Pending, failed, canceled, missing, or unexpectedly skipped checks are not a passing result.
+   Resolve conflicts or update a dependent branch as needed, then rerun checks for its new head. Use the repository's
+   allowed merge method; preserve ancestry for stacked PRs when merge commits are available. With `gh`, pass
+   `--match-head-commit <verified-sha>` to guard against a changed head. Honor merge queues and review requirements;
+   do not use `--admin` or bypass protections. No further user confirmation is needed for a passing PR in scope.
+7. Confirm GitHub reports the PR as merged and record its merge commit before cleanup. Delete its remote and local
+   branches, checking the exact names and merged state first. If an owned worktree still has the branch checked out,
+   detach that worktree at its current commit before deleting the local branch. Preserve worktree files, artifacts,
+   and unrelated edits; do not force-delete a branch with unmerged commits or remove a worktree containing work.
+   If a merge or deletion response is uncertain, inspect current remote/local state before retrying.
+8. Inspect CI on the final merged `main` commit. Debug integration failures and deliver a checked follow-up fix when
+   needed; report genuine external blockers explicitly. Do not call the batch complete while checks are failing.
 
-Leave the PR open for the user. Do not merge it or manually close the issue; the closing reference lets the merge
-close it. Do not add separate issue/PR discussion comments, change labels or assignees, or dispatch deployments as
-part of this skill.
+Do not manually close the issue; the PR's closing reference lets the merge close it. Do not add separate issue/PR
+discussion comments, change labels or assignees, or dispatch deployments as part of this skill.
 
 ## Report the result
 
-For each requested issue, give its issue link, worktree path, branch, PR link if created, what changed, validation
-performed, and remaining blockers or pending CI. Clearly distinguish a local implementation, an open PR, a merged change, and a
-deployed change. For multiple issues, a compact result table followed by necessary testing details works well. If
+For each requested issue, give its issue link, retained worktree path, PR link, merge commit and branch-cleanup status,
+what changed, validation performed, and remaining blockers or pending CI. Clearly distinguish a local implementation,
+an open PR, a merged change, and a deployed change. For multiple issues, a compact result table followed by necessary testing details works well. If
 any issue remains blocked, say what input or external change is needed rather than claiming the entire batch is done.
