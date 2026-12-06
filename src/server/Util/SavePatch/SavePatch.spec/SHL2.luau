@@ -9,7 +9,7 @@ local CharacterConstructor = require("@game/ReplicatedStorage/Shared/Constructor
 local DataService = require("@game/ServerScriptService/Server/Service/Data")
 local FakeDataStoreUtil = require("@game/ServerScriptService/Server/Util/FakeDataStore")
 local LegacyStoreDefinition = require("@game/ServerScriptService/Server/Definition/LegacyStore")
-local SavePatchDefinition = require("@game/ServerScriptService/Server/Definition/SavePatch")
+local OptionalFaces = require("@game/ServerScriptService/Server/Definition/SavePatch/SHL2/OptionalFaces")
 local SavePatchUtil = require("@game/ServerScriptService/Server/Util/SavePatch")
 local SpecUtil = require("@game/ServerScriptService/Server/Util/Spec")
 local StoreDefinition = require("@game/ServerScriptService/Server/Definition/Store")
@@ -28,6 +28,7 @@ local EYES = "cosmetics_eyes_neutral"
 local MOUTH = "cosmetics_mouth_neutral"
 local CHANGED_EYES = "cosmetics_eyes_angry"
 local PATCH_ID = "conversion/shl2-optional-faces-v1"
+local FACE_PIPELINE: Pipeline = { Conversion = { OptionalFaces }, General = {} }
 -- References
 local HttpService = game:GetService("HttpService")
 -- Global Variables
@@ -121,14 +122,14 @@ return {
 		expected.AppliedPatches = { [PATCH_ID] = true }
 		local before = TableUtil.deepCopy(save)
 		local context, count = newContext(HttpService:JSONEncode(original))
-		local patched = SavePatchUtil.run(save, SavePatchDefinition, context)
+		local patched = SavePatchUtil.run(save, FACE_PIPELINE, context)
 		assert(patched.IsOk, `the face repair failed: {tostring(patched.Value)}`)
 		assert(SpecUtil.getIfEqual(patched.Value, expected), `the repair changed more than the unwanted face items`)
 		assert(SpecUtil.getIfEqual(save, before), `the repair mutated the original document`)
 		assert(count() == 1 and table.isfrozen(patched.Value), `the repair didn't finish as one frozen batch`)
 		local edited = TableUtil.deepCopy(patched.Value)
 		table.insert(edited.Characters[1].Identities.Main.Appearance.Items, { DefinitionId = EYES, TextureGroups = {} })
-		local repeated = SavePatchUtil.run(edited, SavePatchDefinition, context)
+		local repeated = SavePatchUtil.run(edited, FACE_PIPELINE, context)
 		assert(
 			repeated.IsOk and repeated.Value == edited and count() == 1,
 			`a later neutral face edit was repaired again`
@@ -139,22 +140,19 @@ return {
 		local save = newSave()
 		local fresh, count = newContext("not json", 0)
 		assert(
-			SavePatchUtil.run(save, SavePatchDefinition, fresh).IsOk and count() == 0,
+			SavePatchUtil.run(save, FACE_PIPELINE, fresh).IsOk and count() == 0,
 			`a fresh import read old data again`
 		)
 		local missing = newContext(nil)
-		local res = SavePatchUtil.run(save, SavePatchDefinition, missing)
+		local res = SavePatchUtil.run(save, FACE_PIPELINE, missing)
 		assert(
 			res.IsOk and SpecUtil.getIfEqual(res.Value.Characters, save.Characters),
 			`missing originals changed a face`
 		)
 		local malformed = newContext("not json")
-		assert(
-			SavePatchUtil.run(save, SavePatchDefinition, malformed).IsErr,
-			`malformed originals were marked repaired`
-		)
+		assert(SavePatchUtil.run(save, FACE_PIPELINE, malformed).IsErr, `malformed originals were marked repaired`)
 		local invalid = newContext(HttpService:JSONEncode({ { "patch-slot-1", "invalid", "invalid" } }))
-		res = SavePatchUtil.run(save, SavePatchDefinition, invalid)
+		res = SavePatchUtil.run(save, FACE_PIPELINE, invalid)
 		assert(
 			res.IsOk and SpecUtil.getIfEqual(res.Value.Characters, save.Characters),
 			`an invalid original removed a face`
@@ -241,13 +239,13 @@ return {
 			fake:Plant(store.Name, key, 17)
 			local save = newSave()
 			assert(
-				SavePatchUtil.run(save, SavePatchDefinition, SavePatchUtil.newContext(USER_ID, 1)).IsErr,
+				SavePatchUtil.run(save, FACE_PIPELINE, SavePatchUtil.newContext(USER_ID, 1)).IsErr,
 				`a bad read was accepted`
 			)
 			assert(save.AppliedPatches and next(save.AppliedPatches) == nil, `a failed read was marked complete`)
 			fake:Plant(store.Name, key, HttpService:JSONEncode({ newSlot(1, false, false) }))
 			local context = SavePatchUtil.newContext(USER_ID, 1)
-			local res = SavePatchUtil.run(save, SavePatchDefinition, context)
+			local res = SavePatchUtil.run(save, FACE_PIPELINE, context)
 			assert(
 				res.IsOk and #res.Value.Characters[1].Identities.Main.Appearance.Items == 0,
 				`a repaired source wasn't retried`

@@ -1,18 +1,15 @@
 --!strict
--- Services
 -- Packages
 local TableUtil = require("@game/ReplicatedStorage/Packages/TableUtil")
 local TypeUnionLib = require("@game/ReplicatedStorage/Packages/TypeUnionLib")
 local Result = TypeUnionLib.Result
-local Future = TypeUnionLib.Future
 -- Modules
 local DataService = require("@game/ServerScriptService/Server/Service/Data")
-local FreezeUtil = require("@game/ReplicatedStorage/Shared/Util/Freeze")
+local LegacyCharacterFilter = require("@game/ServerScriptService/Server/Util/LegacyCharacterFilter")
 local LegacyDataMigration = require("@game/ServerScriptService/Server/Util/LegacyDataMigration")
 local LegacyStoreDefinition = require("@game/ServerScriptService/Server/Definition/LegacyStore")
 local ProductDefinition = require("@game/ReplicatedStorage/Shared/Definition/Product")
 local StoreDefinition = require("@game/ServerScriptService/Server/Definition/Store")
-local TextFilterUtil = require("@game/ServerScriptService/Server/Util/TextFilter")
 -- Types
 local CharacterType = require("@game/ReplicatedStorage/Shared/Type/Character")
 local LegacyImportType = require("@game/ServerScriptService/Server/Type/LegacyImport")
@@ -36,11 +33,10 @@ type Stored = {
 }
 -- Constants
 local STARTING_BALANCES = ProductDefinition.STARTING_BALANCES
-local FILTER_TIMEOUT = 5
 -- a save a client tampered with can be wrong in every entry it has
 local MAX_WARNINGS = 10
--- Variables
 -- References
+-- Global Variables
 -- Private Functions
 -- yields
 local function read<V>(store: ReadOnlyStore<V>, userId: number): Result<Option<V>, string>
@@ -131,50 +127,6 @@ local function toBalance(amount: number): number
 	return math.max(0, math.floor(amount))
 end
 
--- yields. the old game left it to the client to have a name + a backstory filtered, so none of them is taken over the
--- way it was stored
-local function filterCharacters(characters: { Character }, userId: number): Result<{ Character }, string>
-	local filteredTexts: { [string]: string } = {}
-	for _, character in characters do
-		for _, identity in character.Identities do
-			if not identity then
-				continue
-			end
-			for _, text in { identity.Profile.Name, identity.Profile.Backstory } do
-				if text == "" or filteredTexts[text] then
-					continue
-				end
-				local f = Future.timeout(TextFilterUtil.filter(text, userId), FILTER_TIMEOUT)
-				if f.IsCanceled then
-					return Result.err(`the filter took too long`)
-				end
-				local textRes: Result<string, string> = f.Value
-				if textRes.IsErr then
-					return Result.err(textRes.Value)
-				end
-				filteredTexts[text] = textRes.Value
-			end
-		end
-	end
-	local out: { Character } = {}
-	for index, character in characters do
-		out[index] = FreezeUtil.delta(character, function(t: Character): Character
-			for _, identity in t.Identities do
-				if not identity then
-					continue
-				end
-				local profile = identity.Profile
-				local name = filteredTexts[profile.Name] or ""
-				-- a name the filter blanked out reads as unset, the name tag shows the user name for it
-				profile.Name = if string.match(name, "^#+$") then "" else name
-				profile.Backstory = filteredTexts[profile.Backstory] or ""
-			end
-			return t
-		end)
-	end
-	return Result.ok(out)
-end
-
 -- yields. a user the old stores hold nothing of gets an empty patch, an error means they couldn't be asked
 local function import(userId: number): Result<SavePatch, string>
 	local storedRes = readStores(userId)
@@ -208,7 +160,7 @@ local function import(userId: number): Result<SavePatch, string>
 				report(userId, LegacyStoreDefinition.WornArtifact, { `worn artifact: {wornRes.Value}` })
 			end
 		end
-		local charactersRes = filterCharacters(characters, userId)
+		local charactersRes = LegacyCharacterFilter.filter(characters, userId)
 		if charactersRes.IsErr then
 			return Result.err(`the text of the old characters couldn't be filtered: {charactersRes.Value}`)
 		end

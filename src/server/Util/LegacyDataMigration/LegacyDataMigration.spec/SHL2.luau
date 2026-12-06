@@ -226,12 +226,35 @@ return {
 		assert(#characters == 1 and #problems == 0, `a slot without its styles was left out: {problems[1]}`)
 
 		local many: { unknown } = {}
-		for index = 1, MAX_SLOT_COUNT + 1 do
+		for index = 1, MAX_SLOT_COUNT + 3 do
 			many[index] = newSlot(`slot-{index}`, 1)
 		end
 		characters, problems = LegacyDataMigration.toCharacters(many)
-		assert(#characters == MAX_SLOT_COUNT, `a save came out with {#characters} slots`)
-		assert(#problems == 1, `the slot past the last one wasn't said to be left out`)
+		assert(#characters == MAX_SLOT_COUNT + 3, `a save lost an existing extra slot`)
+		assert(#problems == 0, `an existing extra slot was treated as an error`)
+		for index, character in characters do
+			assert(character.Id == `slot-{index}`, `slot {index} lost its id or order`)
+		end
+
+		many[MAX_SLOT_COUNT + 4] = NOTHING
+		many[MAX_SLOT_COUNT + 5] = newSlot("after-invalid", 2)
+		many[MAX_SLOT_COUNT + 6] = newSlot("slot-1", 3)
+		many[MAX_SLOT_COUNT + 8] = newSlot("after-hole", 3)
+		characters, problems = LegacyDataMigration.toCharacters(many)
+		assert(#characters == MAX_SLOT_COUNT + 5, `a bad extra slot cost a later valid one`)
+		assert(#problems == 3, `bad, duplicate or empty extra slots weren't reported`)
+		assert(characters[MAX_SLOT_COUNT + 4].Id == "after-invalid", `a valid extra slot moved`)
+		assert(characters[MAX_SLOT_COUNT + 5].Id == "after-hole", `a sparse extra slot was lost`)
+		local sourceIndices: { [string]: number }
+		characters, problems, sourceIndices = LegacyDataMigration.toCharacters({
+			[1] = newSlot("first", 1),
+			[1000000] = newSlot("far-slot", 2),
+		})
+		assert(#characters == 2 and #problems == 1, `a large gap wasn't reported compactly`)
+		assert(
+			sourceIndices["first"] == 1 and sourceIndices["far-slot"] == 1000000,
+			`the original slot indices were lost`
+		)
 
 		characters, problems = LegacyDataMigration.toCharacters({})
 		assert(#characters == 0 and #problems == 0, `a save without slots didn't come out empty`)
