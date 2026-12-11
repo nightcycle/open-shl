@@ -1,0 +1,34 @@
+#!/bin/bash
+# stands in for unzip on a runner whose image comes without one: the action that installs rokit unpacks its download
+# with `unzip -o -q <archive> <member> -d <directory>`, which is all of unzip this reads. windows has a tar of its own
+# that opens a zip, the one of git bash doesn't. a workflow only puts this on the path where there's no unzip
+set -euo pipefail
+
+archive=""
+directory="."
+members=()
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-d)
+		directory="$2"
+		shift
+		;;
+	# what's there is always written over + nothing is ever listed, whatever the flags say
+	-*) ;;
+	*)
+		if [ -z "$archive" ]; then
+			archive="$1"
+		else
+			members+=("$1")
+		fi
+		;;
+	esac
+	shift
+done
+
+if [ -z "$archive" ]; then
+	echo "unzip: no archive given" >&2
+	exit 2
+fi
+
+exec "${SYSTEMROOT:-C:/Windows}/System32/tar.exe" -xf "$archive" -C "$directory" "${members[@]}"
