@@ -3,7 +3,7 @@
 local TypeUnionLib = require("@game/ReplicatedStorage/Packages/TypeUnionLib")
 local Result = TypeUnionLib.Result
 -- Modules
-local LegacyCharacterFilter = require("@game/ServerScriptService/Server/Util/LegacyCharacterFilter")
+local CharacterFilterUtil = require("@game/ServerScriptService/Server/Util/CharacterFilter")
 local LegacyDataMigration = require("@game/ServerScriptService/Server/Util/LegacyDataMigration")
 local LegacyStoreDefinition = require("@game/ServerScriptService/Server/Definition/LegacyStore")
 -- Types
@@ -50,7 +50,7 @@ local function apply(save: PlayerSave, context: Context): Result<true, string>
 			table.insert(missing, character)
 		end
 	end
-	local filtered = LegacyCharacterFilter.filter(missing, context.UserId)
+	local filtered = CharacterFilterUtil.filter(missing, context.UserId)
 	if filtered.IsErr then
 		return Result.err(`the text of recovered characters couldn't be filtered: {filtered.Value}`)
 	end
