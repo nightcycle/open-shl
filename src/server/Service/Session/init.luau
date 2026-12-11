@@ -11,6 +11,7 @@ local Result = TypeUnionLib.Result
 local Option = TypeUnionLib.Option
 -- Modules
 local AttributeDefinition = require("@game/ReplicatedStorage/Shared/Definition/Attribute")
+local CharacterFilterUtil = require("@game/ServerScriptService/Server/Util/CharacterFilter")
 local CombatDefinition = require("@game/ReplicatedStorage/Shared/Definition/Combat")
 local DataService = require("@game/ServerScriptService/Server/Service/Data")
 local FightingUtil = require("@game/ServerScriptService/Server/Util/Fighting")
@@ -337,6 +338,48 @@ local function loadOpened(userId: number, getIfCanceled: () -> boolean): Result<
 	return Result.ok(save)
 end
 
+-- yields. a save as a session starts out with it, whoever is played in it through the filter again: what a slot
+-- holds went through as it was stored, which says nothing of the filter of today, + the character that's played is
+-- read by everybody on the server. that's with the data service before anybody hears of the session, so nobody ever
+-- reads what the filter has taken out since. a filter that has no answer keeps nobody from playing: what's there
+-- went through it once
+local function loadFiltered(userId: number, getIfCanceled: () -> boolean): Result<PlayerSave, string>
+	local saveRes = loadOpened(userId, getIfCanceled)
+	local character = if saveRes.IsOk then getCharacter(saveRes.Value, saveRes.Value.ActiveCharacterId) else nil
+	-- whoever left meanwhile has no save here to write to
+	if saveRes.IsErr or not character or getIfCanceled() then
+		return saveRes
+	end
+	local filteredRes = CharacterFilterUtil.refilter(character, userId)
+	if getIfCanceled() then
+		return saveRes
+	end
+	if filteredRes.IsErr then
+		warn(`the text of {userId} wasn't filtered again: {filteredRes.Value}`)
+		return saveRes
+	end
+	local filtered = filteredRes.Value
+	if filtered == character then
+		return saveRes
+	end
+	local save = FreezeUtil.delta(saveRes.Value, function(t: PlayerSave): PlayerSave
+		for index, other in t.Characters do
+			if other.Id == filtered.Id then
+				t.Characters[index] = filtered
+			end
+		end
+		return t
+	end)
+	local writeRes = if DataService.IsInitialized
+		then DataService:Save(StoreDefinition.Player, userId, save)
+		else Result.err(`the data service isn't initialized`)
+	if writeRes.IsErr then
+		warn(`the filtered text of {userId} wasn't kept: {writeRes.Value}`)
+		return saveRes
+	end
+	return Result.ok(save)
+end
+
 -- yields. a player whose save can't be read doesn't get to play, a blank one would be written over what they have
 local function add(self: SessionService, player: Player)
 	-- held on to, the service lets go of them the moment it's destroyed
@@ -350,7 +393,7 @@ local function add(self: SessionService, player: Player)
 		return not self.IsInitialized or not isLoading[player]
 	end
 	-- a load that threw is a load that failed, the player is kicked for it like for any other
-	local isDone, saveRes = pcall(loadOpened, player.UserId, getIfCanceled)
+	local isDone, saveRes = pcall(loadFiltered, player.UserId, getIfCanceled)
 	if getIfCanceled() then
 		return
 	end

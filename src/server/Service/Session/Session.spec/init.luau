@@ -14,7 +14,7 @@ type TestMap = SimpleTest.TestMap
 -- a session is walked the way the saves of its game go: what a new player starts out with + what the game before it
 -- left them are the game's own. the walk of another game is never required, so what it plants + what it reads
 -- doesn't have to be in the place
-return GameDefinition.pick({
+local tests: TestMap = table.clone(GameDefinition.pick({
 	shl1 = function(): TestMap
 		return require("@self/SHL1")
 	end,
@@ -24,4 +24,7 @@ return GameDefinition.pick({
 	shl3 = function(): TestMap
 		return require("@self/SHL3")
 	end,
-})
+}))
+-- what a save holds of whoever is played goes through the filter again the same way in every game
+tests.Refilter = require("@self/Refilter")
+return tests

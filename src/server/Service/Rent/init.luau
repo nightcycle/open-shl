@@ -5,6 +5,7 @@ local ServiceLocker = require("@game/ReplicatedStorage/Packages/ServiceLocker")
 local TypeUnionLib = require("@game/ReplicatedStorage/Packages/TypeUnionLib")
 local Result = TypeUnionLib.Result
 -- Modules
+local CharacterFilterUtil = require("@game/ServerScriptService/Server/Util/CharacterFilter")
 local CharacterService = require("@game/ServerScriptService/Server/Service/Character")
 local FreezeUtil = require("@game/ReplicatedStorage/Shared/Util/Freeze")
 local NetworkService = require("@game/ServerScriptService/Server/Service/Network")
@@ -60,11 +61,20 @@ local function rentCharacter(self: RentService, player: Player, edited: Characte
 	if characterRes.IsErr then
 		return characterRes
 	end
+	-- yields. whoever is rented for is played from here, + what a save leaves of a slot the way it was stored went
+	-- through the filter back then, which says nothing of the filter of today: all of it goes through again before
+	-- anybody reads it. a filter that has no answer keeps nobody from renting
+	local character = characterRes.Value
+	local filteredRes = CharacterFilterUtil.refilter(character, player.UserId)
+	if filteredRes.IsErr then
+		warn(`text of {player.Name} wasn't filtered again: {filteredRes.Value}`)
+	else
+		character = filteredRes.Value
+	end
 	-- the filter yielded: everything from here reads the session the way it is by now
 	if not self.IsInitialized or not CharacterService.IsInitialized or not SessionService.IsInitialized then
 		return Result.err(`no slot holds the character`)
 	end
-	local character = characterRes.Value
 	local sessionOpt = SessionService:Get(player)
 	local prior = if sessionOpt.IsSome then getCharacter(sessionOpt.Value.Save, character.Id) else nil
 	if sessionOpt.IsNone or not prior then

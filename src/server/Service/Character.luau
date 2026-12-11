@@ -12,6 +12,7 @@ local AccessDefinition = require("@game/ReplicatedStorage/Shared/Definition/Acce
 local AppearanceConstructor = require("@game/ReplicatedStorage/Shared/Constructor/Character/Identity/Appearance")
 local AvatarService = require("@game/ServerScriptService/Server/Service/Avatar")
 local CharacterEditorDefinition = require("@game/ReplicatedStorage/Shared/Definition/CharacterEditor")
+local CharacterFilterUtil = require("@game/ServerScriptService/Server/Util/CharacterFilter")
 local CharacterShareUtil = require("@game/ReplicatedStorage/Shared/Util/CharacterEditor/Share")
 local CharacterSlotUtil = require("@game/ServerScriptService/Server/Util/CharacterSlot")
 local CombatDefinition = require("@game/ReplicatedStorage/Shared/Definition/Combat")
@@ -670,9 +671,33 @@ local function selectCharacter(player: Player, characterId: string): Result<true
 	if sessionOpt.IsNone then
 		return Result.err(`{player.Name} has no session`)
 	end
-	if not getCharacter(sessionOpt.Value.Save, characterId) then
+	local character = getCharacter(sessionOpt.Value.Save, characterId)
+	if not character then
 		return Result.err(`no slot holds the character`)
 	end
+	-- yields. what a slot holds went through the filter as it was stored, which says nothing of the filter of today:
+	-- whoever is about to be played goes through again before anybody reads them. the character that's played
+	-- already did, + a filter that has no answer keeps nobody from being who they picked
+	local filtered = character
+	if sessionOpt.Value.Save.ActiveCharacterId ~= characterId then
+		local filteredRes = CharacterFilterUtil.refilter(character, player.UserId)
+		if filteredRes.IsErr then
+			warn(`text of {player.Name} wasn't filtered again: {filteredRes.Value}`)
+		else
+			filtered = filteredRes.Value
+		end
+		-- the filter yielded: everything from here reads the session the way it is by now
+		sessionOpt = if SessionService.IsInitialized then SessionService:Get(player) else Option.none()
+		if sessionOpt.IsNone then
+			return Result.err(`{player.Name} has no session`)
+		end
+	end
+	local current = getCharacter(sessionOpt.Value.Save, characterId)
+	if not current then
+		return Result.err(`no slot holds the character`)
+	end
+	-- a slot that was saved while the filter was asked went through it on the way, it's taken as it is by now
+	local isFiltered = filtered ~= character and current == character
 	-- nobody walks out of a fight as somebody else
 	local fightError = refuseFighting(player)
 	if fightError then
@@ -684,6 +709,13 @@ local function selectCharacter(player: Player, characterId: string): Result<true
 		end
 		if LEAVE then
 			LEAVE(t)
+		end
+		if isFiltered then
+			for index, other in t.Characters do
+				if other.Id == characterId then
+					t.Characters[index] = filtered
+				end
+			end
 		end
 		t.ActiveCharacterId = characterId
 		return t

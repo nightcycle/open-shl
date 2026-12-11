@@ -4,8 +4,8 @@ local TableUtil = require("@game/ReplicatedStorage/Packages/TableUtil")
 local TypeUnionLib = require("@game/ReplicatedStorage/Packages/TypeUnionLib")
 local Result = TypeUnionLib.Result
 -- Modules
+local CharacterFilterUtil = require("@game/ServerScriptService/Server/Util/CharacterFilter")
 local DataService = require("@game/ServerScriptService/Server/Service/Data")
-local LegacyCharacterFilter = require("@game/ServerScriptService/Server/Util/LegacyCharacterFilter")
 local LegacyDataMigration = require("@game/ServerScriptService/Server/Util/LegacyDataMigration")
 local LegacyStoreDefinition = require("@game/ServerScriptService/Server/Definition/LegacyStore")
 local ProductDefinition = require("@game/ReplicatedStorage/Shared/Definition/Product")
@@ -160,7 +160,7 @@ local function import(userId: number): Result<SavePatch, string>
 				report(userId, LegacyStoreDefinition.WornArtifact, { `worn artifact: {wornRes.Value}` })
 			end
 		end
-		local charactersRes = LegacyCharacterFilter.filter(characters, userId)
+		local charactersRes = CharacterFilterUtil.filter(characters, userId)
 		if charactersRes.IsErr then
 			return Result.err(`the text of the old characters couldn't be filtered: {charactersRes.Value}`)
 		end
