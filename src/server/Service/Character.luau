@@ -30,6 +30,7 @@ local RemoteDefinition = require("@game/ReplicatedStorage/Shared/Definition/Remo
 local SessionService = require("@game/ServerScriptService/Server/Service/Session")
 local SpawnDefinition = require("@game/ServerScriptService/Server/Definition/Spawn")
 local TextFilterUtil = require("@game/ServerScriptService/Server/Util/TextFilter")
+local TextLimitUtil = require("@game/ServerScriptService/Server/Util/TextLimit")
 local TransitionDefinition = require("@game/ReplicatedStorage/Shared/Definition/Transition")
 local WardrobeUtil = require("@game/ReplicatedStorage/Shared/Util/CharacterEditor/Wardrobe")
 -- Types
@@ -48,6 +49,7 @@ type EntitlementKey = EconomyType.EntitlementKey
 type Identity = IdentityType.Identity
 type PowerSkin = IdentityType.PowerSkin
 type PlayerSave = SaveType.PlayerSave
+type Session = SessionService.Session
 type Profile = {
 	Name: string,
 	Backstory: string,
@@ -57,6 +59,16 @@ type Profile = {
 type Profiles = {
 	Main: Profile,
 	Secret: Profile,
+}
+-- what's kept of the texts players write for others to read. both go by the user + not by the player: leaving +
+-- coming back ends no wait
+type Texts = {
+	-- when each last had a text of theirs stored
+	ChangedAt: TextLimitUtil.Ledger,
+	-- what each handed in that none of their slots held, until a save has any of it
+	Submitted: { [number]: { [string]: true }? },
+	-- what the character reads as that each was last dealt: the game made those up, saving them is writing nothing
+	Dealt: { [number]: { [string]: true }? },
 }
 type CharacterServiceImpl = {
 	__index: CharacterServiceImpl,
@@ -69,6 +81,7 @@ export type CharacterService = typeof(setmetatable(
 	{} :: {
 		IsInitialized: true,
 		_IsSwapping: { [Player]: true? },
+		_Texts: Texts,
 		_Connections: { RBXScriptConnection },
 		_CleanUpCallbacks: { () -> () },
 	},
@@ -81,6 +94,10 @@ local MAX_BACKSTORY_LENGTH = CharacterEditorDefinition.MAX_BACKSTORY_LENGTH
 -- the longest text an editor has looked at before it's saved: a game with no backstory still has its names
 local MAX_FILTERED_LENGTH = math.max(MAX_NAME_LENGTH, MAX_BACKSTORY_LENGTH)
 local FILTER_TIMEOUT = 5
+-- what a player who changes their texts too often is told they asked for. a game without a backstory has only names
+local TEXT_SUBJECT = if MAX_BACKSTORY_LENGTH > 0
+	then `a name or a backstory can be changed`
+	else `a name can be changed`
 -- what an identity goes by when its name was left empty, nil in a game where an empty name stays empty
 local NAME_DEFAULTS = CharacterEditorDefinition.NAME_DEFAULTS
 -- the sizes a body can have are the game's own, nil in a game where every body is the size it comes in
@@ -309,15 +326,93 @@ local function newIdentity(
 	})
 end
 
+-- a name the way its player wrote it: the one the game makes up for an identity is nobody's text, it's as good as
+-- none
+local function getWrittenName(player: Player, identityKey: IdentityKey, name: string): string
+	return if name == getName(player, identityKey, "") then "" else name
+end
+
+-- every text the profiles hold the way their player wrote it, added to the ones that are there
+local function addTexts(texts: { [string]: true }, player: Player, identityKey: IdentityKey, profile: Profile)
+	texts[getWrittenName(player, identityKey, profile.Name)] = true
+	texts[profile.Backstory] = true
+end
+
+-- every text the characters hold the way their player wrote it: the names + the backstories of all of them. one
+-- that's empty is none, so it's always among them
+local function getTexts(player: Player, characters: { Character }): { [string]: true }
+	local out: { [string]: true } = { [""] = true }
+	for _, character in characters do
+		for _, identityKey: IdentityKey in IDENTITY_KEYS do
+			local identity = character.Identities[identityKey]
+			if identity then
+				addTexts(out, player, identityKey, identity.Profile)
+			end
+		end
+	end
+	return out
+end
+
+-- what's among the texts that their player has in none of the slots they had, nil when it's none of them: a text
+-- that only goes from one slot to another is nothing they wrote, + neither is one that's gone
+local function getWritten(texts: { [string]: true }, heldTexts: { [string]: true }): { [string]: true }?
+	local out: { [string]: true } = {}
+	for text in texts do
+		if not heldTexts[text] then
+			out[text] = true
+		end
+	end
+	return if next(out) then out else nil
+end
+
+-- a text of a character is there for everybody to read: on its name tag, on the roster, ahead of what its player
+-- says. written anew as often as its player likes it would be a chat no chat rule of the platform is kept in, so
+-- whoever wrote one is turned down for the next until a minute went by: the line they're turned down with, nil for
+-- anybody else
+local function refuseText(texts: Texts, player: Player): string?
+	local wait = TextLimitUtil.getWait(texts.ChangedAt, player.UserId, os.clock())
+	return if wait > 0 then TextLimitUtil.getRefusal(TEXT_SUBJECT, wait) else nil
+end
+
+-- a text a player handed in is the one they wrote for this minute once a slot has it, whichever request stored it.
+-- what the game writes into a slot by itself (a character it deals, a slot it adds) is nobody's
+local function noteTexts(texts: Texts, player: Player, save: PlayerSave)
+	local submitted = texts.Submitted[player.UserId]
+	if not submitted then
+		return
+	end
+	local heldTexts = getTexts(player, save.Characters)
+	for text in submitted do
+		if heldTexts[text] then
+			texts.Submitted[player.UserId] = nil
+			TextLimitUtil.use(texts.ChangedAt, player.UserId, os.clock())
+			return
+		end
+	end
+end
+
 -- yields. the text goes first: the filter yields, everything after it reads the session the way it is by then
-local function filterProfiles(player: Player, edited: Character): Result<Profiles, string>
+local function filterProfiles(texts: Texts, player: Player, edited: Character): Result<Profiles, string>
 	assert(SessionService.IsInitialized, `the session service isn't initialized`)
 	local priorSessionOpt = SessionService:Get(player)
 	local prior = if priorSessionOpt.IsSome then getCharacter(priorSessionOpt.Value.Save, edited.Id) else nil
 	local main, secret = edited.Identities.Main, edited.Identities.Secret
 	local priorSecret = prior and prior.Identities.Secret
-	if not prior or not secret or not priorSecret then
+	if priorSessionOpt.IsNone or not prior or not secret or not priorSecret then
 		return Result.err(`no slot holds the character`)
+	end
+	-- a character that reads as nothing new is saved as often as its player likes
+	local heldTexts = getTexts(player, priorSessionOpt.Value.Save.Characters)
+	local dealtTexts = texts.Dealt[player.UserId]
+	if dealtTexts then
+		for text in dealtTexts do
+			heldTexts[text] = true
+		end
+	end
+	local isTextWritten = getWritten(getTexts(player, { edited }), heldTexts) ~= nil
+	local refusal = if isTextWritten then refuseText(texts, player) else nil
+	if refusal then
+		return Result.err(refusal)
 	end
 	local mainProfileRes = filterProfile(player, "Main", main.Profile, prior.Identities.Main.Profile)
 	if mainProfileRes.IsErr then
@@ -327,6 +422,16 @@ local function filterProfiles(player: Player, edited: Character): Result<Profile
 	if secretProfileRes.IsErr then
 		return secretProfileRes
 	end
+	-- the filter yielded: another request of theirs may have had a text stored since they were asked about
+	refusal = if isTextWritten then refuseText(texts, player) else nil
+	if refusal then
+		return Result.err(refusal)
+	end
+	-- what the filter made of it is what a slot is about to hold, it's kept until one does
+	local filteredTexts: { [string]: true } = {}
+	addTexts(filteredTexts, player, "Main", mainProfileRes.Value)
+	addTexts(filteredTexts, player, "Secret", secretProfileRes.Value)
+	texts.Submitted[player.UserId] = getWritten(filteredTexts, heldTexts)
 	return Result.ok({
 		Main = mainProfileRes.Value,
 		Secret = secretProfileRes.Value,
@@ -450,9 +555,9 @@ local function getAccessError(player: Player, character: Character, prior: Chara
 end
 
 -- yields. nothing a client hands in is stored as it came, the slot keeps its id + takes what's left of the rest
-local function saveCharacter(player: Player, edited: Character): Result<Character, string>
+local function saveCharacter(texts: Texts, player: Player, edited: Character): Result<Character, string>
 	assert(SessionService.IsInitialized, `the session service isn't initialized`)
-	local profilesRes = filterProfiles(player, edited)
+	local profilesRes = filterProfiles(texts, player, edited)
 	if profilesRes.IsErr then
 		return profilesRes
 	end
@@ -530,7 +635,7 @@ end
 
 -- a character dealt anew out of what the player has, under the id of the slot it was asked for. nothing is stored:
 -- it's a draft, it only becomes the character by a save, which holds it to everything a save is held to
-local function rollCharacter(player: Player, characterId: string): Result<Character, string>
+local function rollCharacter(texts: Texts, player: Player, characterId: string): Result<Character, string>
 	assert(SessionService.IsInitialized, `the session service isn't initialized`)
 	local sessionOpt = SessionService:Get(player)
 	if sessionOpt.IsNone or not getCharacter(sessionOpt.Value.Save, characterId) then
@@ -540,6 +645,7 @@ local function rollCharacter(player: Player, characterId: string): Result<Charac
 	if rollRes.IsErr then
 		return rollRes
 	end
+	texts.Dealt[player.UserId] = getTexts(player, { rollRes.Value })
 	return Result.ok(FreezeUtil.delta(rollRes.Value, function(t: Character): Character
 		t.Id = characterId
 		return t
@@ -675,7 +781,7 @@ CharacterService.__index = CharacterService
 -- its looks held to the game. nothing is written, + what its player has isn't asked about: both are up to whoever
 -- stores it
 function CharacterService:Sanitise(player: Player, edited: Character): Result<Character, string>
-	local profilesRes = filterProfiles(player, edited)
+	local profilesRes = filterProfiles(self._Texts, player, edited)
 	if profilesRes.IsErr then
 		return profilesRes
 	end
@@ -715,10 +821,17 @@ return ServiceLocker(function(): CharacterService
 	local self = setmetatable({
 		IsInitialized = true :: true,
 		_IsSwapping = {} :: { [Player]: true? },
+		_Texts = {
+			ChangedAt = {},
+			Submitted = {},
+			Dealt = {},
+		} :: Texts,
 		_CleanUpCallbacks = {},
 		_Connections = {},
 	}, CharacterService)
 
+	-- held on to, a save that's still with the filter when the service is destroyed finishes on it
+	local texts = self._Texts
 	NetworkService:Handle(
 		RemoteDefinition.SelectCharacter,
 		function(player: Player, characterId: string): Result<true, string>
@@ -731,13 +844,13 @@ return ServiceLocker(function(): CharacterService
 	NetworkService:Handle(
 		RemoteDefinition.SaveCharacter,
 		function(player: Player, character: Character): Result<Character, string>
-			return saveCharacter(player, character)
+			return saveCharacter(texts, player, character)
 		end
 	)
 	NetworkService:Handle(
 		RemoteDefinition.RollCharacter,
 		function(player: Player, characterId: string): Result<Character, string>
-			return rollCharacter(player, characterId)
+			return rollCharacter(texts, player, characterId)
 		end
 	)
 	-- only a game that holds something back has anything to sell here
@@ -766,11 +879,15 @@ return ServiceLocker(function(): CharacterService
 	local addedConnection = SessionService.Added:Connect(function(player: Player)
 		fillSlots(player)
 	end)
-	local changedConnection = SessionService.Changed:Connect(function(player: Player)
+	local changedConnection = SessionService.Changed:Connect(function(player: Player, session: Session)
+		noteTexts(texts, player, session.Save)
 		fillSlots(player)
 	end)
 	local removingConnection = SessionService.Removing:Connect(function(player: Player)
 		self._IsSwapping[player] = nil
+		-- nothing they handed in is on its way into a slot any more, + the draft they were dealt is gone with them
+		texts.Submitted[player.UserId] = nil
+		texts.Dealt[player.UserId] = nil
 	end)
 	table.insert(self._CleanUpCallbacks, function()
 		addedConnection:Disconnect()

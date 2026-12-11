@@ -22,6 +22,7 @@ type Validator = (value: unknown) -> (boolean, string?)
 -- Constants
 local CUSTOM_MAP_NAME = "CustomServers"
 local PUBLIC_MAP_NAME = "PublicServers"
+local NAMING_MAP_NAME = "ServerNamings"
 -- as many as a sorted map hands out in one read
 local MAX_LIST_COUNT = 200
 local MAX_KEY_LENGTH = 128
@@ -119,6 +120,27 @@ function Util.removeCustomServer(id: string): Result<true, string>
 	return done(call(function(): unknown
 		return MemoryStoreService:GetSortedMap(CUSTOM_MAP_NAME):RemoveAsync(id)
 	end))
+end
+
+-- yields. writes down that a player named a server just now, for every server of the game to read until the expiry
+-- is over: whoever makes one is on another server right after. the answer is 0 when it was written, + how many
+-- seconds are left of the last time when that's still written down, which leaves it as it is
+function Util.useNaming(userId: number, expiry: number): Result<number, string>
+	local now = os.time()
+	local usedAt: number? = nil
+	local res = call(function(): unknown
+		local map = MemoryStoreService:GetHashMap(NAMING_MAP_NAME)
+		return map:UpdateAsync(tostring(userId), function(value: unknown): number?
+			-- the store asks again when somebody else wrote in the meantime
+			usedAt = if type(value) == "number" then value else nil
+			return if usedAt then nil else now
+		end, expiry)
+	end)
+	if res.IsErr then
+		return res
+	end
+	-- the clocks of two servers are never quite the same, what's still written down is waited for all the same
+	return Result.ok(if usedAt then math.max(usedAt + expiry - now, 1) else 0)
 end
 
 -- yields. the id is the one the definition makes out of a job id
