@@ -18,6 +18,7 @@ local RemoteDefinition = require("@game/ReplicatedStorage/Shared/Definition/Remo
 local ServerDefinition = require("@game/ReplicatedStorage/Shared/Definition/Server")
 local ServerRegistryUtil = require("@game/ServerScriptService/Server/Util/ServerRegistry")
 local TextFilterUtil = require("@game/ServerScriptService/Server/Util/TextFilter")
+local TextLimitUtil = require("@game/ServerScriptService/Server/Util/TextLimit")
 -- Types
 local RegistryType = require("@game/ServerScriptService/Server/Type/Registry")
 local ServerType = require("@game/ReplicatedStorage/Shared/Type/Server")
@@ -68,6 +69,7 @@ local TOGGLED_TEXT = `not available on a private server`
 local REGISTRY_TEXT = `can't reach the server list, try again`
 local TELEPORT_TEXT = if IS_STUDIO then `can't teleport from studio` else `the teleport failed, try again`
 local SAME_SERVER_TEXT = `you're already on that server`
+local SETUP_TEXT = `can't set up a server right now, try again`
 local FAILURE_TEXTS: { [Enum.TeleportResult]: string } = table.freeze({
 	[Enum.TeleportResult.GameNotFound] = `that server couldn't be found`,
 	[Enum.TeleportResult.GameEnded] = `that server has closed`,
@@ -218,6 +220,19 @@ local function createServer(player: Player, settings: Settings): Result<true, st
 		warn(`server name of {player.Name} wasn't filtered: {nameRes.Value}`)
 		return Result.err(`that name can't be checked right now, try again`)
 	end
+	-- a name a player wrote is read off the list of every server. made as often as its player likes, servers would
+	-- be a chat no chat rule of the platform is kept in, so whoever named one waits a minute to name the next. the
+	-- name every server starts with is nobody's text
+	if fixedSettings.Name ~= ServerDefinition.DEFAULT_NAME then
+		local waitRes = ServerRegistryUtil.useNaming(player.UserId, TextLimitUtil.INTERVAL)
+		if waitRes.IsErr then
+			warn(`custom server of {player.Name} wasn't named: {waitRes.Value}`)
+			return Result.err(SETUP_TEXT)
+		end
+		if waitRes.Value > 0 then
+			return Result.err(TextLimitUtil.getRefusal(`a server can be named`, waitRes.Value))
+		end
+	end
 	-- a server is reserved by the first teleport that's aimed at an id nobody used before
 	local server: CustomServer = {
 		Id = HttpService:GenerateGUID(false),
@@ -237,7 +252,7 @@ local function createServer(player: Player, settings: Settings): Result<true, st
 	local setRes = ServerRegistryUtil.setCustomServer(server, BOOT_EXPIRY)
 	if setRes.IsErr then
 		warn(`custom server of {player.Name} wasn't made: {setRes.Value}`)
-		return Result.err(`can't set up a server right now, try again`)
+		return Result.err(SETUP_TEXT)
 	end
 	local options = Instance.new("TeleportOptions")
 	options.ReservedServerId = server.Id

@@ -50,6 +50,9 @@ jobs:
           RELEASE_HEAD: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python scripts/cd/release.py check --base "$RELEASE_BASE" --head "$RELEASE_HEAD" --remote
+      # the action below unpacks rokit with unzip, which the image of the runner stopped coming with
+      - name: provide unzip
+        run: command -v unzip >/dev/null 2>&1 || echo "$GITHUB_WORKSPACE/scripts/ci/bin" >> "$GITHUB_PATH"
       - uses: CompeyDev/setup-rokit@v0.2.1
       - name: install packages
         run: wally install
