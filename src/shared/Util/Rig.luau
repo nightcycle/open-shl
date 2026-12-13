@@ -20,6 +20,10 @@ local STAND_HEIGHT = GameDefinition.tune(2.5, { shl1 = 3, shl3 = 3 })
 -- bar over no head that's gone altogether, so a game that leaves health to that bar keeps the least of a head the
 -- engine still draws one over: there's nothing of it to see. in every other game it's gone
 local AVATAR_HEAD_TRANSPARENCY = GameDefinition.tune(1, { shl3 = 0.99 })
+-- how much the mesh of the head that stands in is scaled. at 1.25 it's the 1.2 studs of a stock head. the old shl2 drew
+-- one near 1.3 studs wide + made its hair, masks + beards around it: on a stock one they stand off the face. it's kept a
+-- bit less tall than wide, the old chin was rounder: at the full height this one comes through the beard
+local FAKE_HEAD_MESH_SCALE = GameDefinition.tune(Vector3.one * 1.25, { shl2 = Vector3.new(1.34, 1.28, 1.34) })
 -- Variables
 -- References
 -- Private Functions
@@ -65,7 +69,7 @@ local function applyEdits(rig: Model, description: HumanoidDescription)
 
 	local fakeHeadMesh = Instance.new("SpecialMesh")
 	fakeHeadMesh.MeshType = Enum.MeshType.Head
-	fakeHeadMesh.Scale = Vector3.one * 1.25
+	fakeHeadMesh.Scale = FAKE_HEAD_MESH_SCALE
 	fakeHeadMesh.Parent = fakeHead
 
 	local _ = WeldUtil.between(realHead, fakeHead)
