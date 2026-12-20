@@ -93,6 +93,19 @@ return {
 		assert(name == getDefaultName(player), `a name the filter took all of came back as "{name}"`)
 	end),
 
+	-- a text of nothing but whitespace comes back empty + the filter isn't asked about it, not even for an answer it
+	-- gave before: a live server's fails for one, a character isn't turned down over a line break
+	Whitespace = SpecUtil.newScenario(function()
+		local player = awaitPlayer()
+		TextFilterUtil.remember(" \t", player.UserId, "an answer for a blank name")
+		TextFilterUtil.remember("\n", player.UserId, "an answer for a line break")
+		local filteredRes = CharacterFilterUtil.filter({ newCharacter(" \t", "\n") }, player.UserId)
+		assert(filteredRes.IsOk, `a character wasn't filtered: {tostring(filteredRes.Value)}`)
+		local profile = filteredRes.Value[1].Identities.Main.Profile
+		assert(profile.Name == "", `a name of whitespace came back as "{profile.Name}"`)
+		assert(profile.Backstory == "", `a backstory of whitespace came back as "{profile.Backstory}"`)
+	end),
+
 	-- a text is asked about once for as long as its player is here, the answer is the same every time after
 	Remembered = SpecUtil.newScenario(function()
 		local player = awaitPlayer()

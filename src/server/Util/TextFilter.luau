@@ -48,9 +48,15 @@ function Util.remember(text: string, userId: number, filteredText: string)
 	known.Texts[text] = filteredText
 end
 
--- the filter is a web call that can fail + take a while
+-- the filter is a web call that can fail + take a while. a text of nothing but whitespace has nothing in it to take
+-- out, so it isn't asked about one: it comes out empty, the way a text that was never written is. on a live server the
+-- filter failed for one where studio's never does, whoever had a line break for a backstory in an old save was kicked
+-- over it with every visit
 function Util.filter(text: string, userId: number): TypeUnionLib.ToDo<Result<string, string>>
 	return Future.toDo(function(): Result<string, string>?
+		if string.match(text, "^%s*$") then
+			return Result.ok("")
+		end
 		local known = KnownTexts[userId]
 		local knownText = if known then known.Texts[text] else nil
 		if knownText then
